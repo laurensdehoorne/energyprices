@@ -253,7 +253,8 @@ class MonthlyConsumptionCostSensor(EnergieprijzenSensor, RestoreEntity):
 
     async def async_added_to_hass(self) -> None:
         await super().async_added_to_hass()
-        if (extra := await self.async_get_last_extra_data()) is not None:
+        extra = await self.async_get_last_extra_data()
+        if extra is not None:
             raw = extra.as_dict()
             try:
                 self._cost = float(raw.get("cost") or 0.0)
@@ -262,11 +263,46 @@ class MonthlyConsumptionCostSensor(EnergieprijzenSensor, RestoreEntity):
                 self._last_reading = float(last) if last is not None else None
             except (TypeError, ValueError):
                 self._cost, self._month, self._last_reading = 0.0, None, None
+        restored = extra is not None
         self._roll_month()
+        if not restored or self._cost == 0.0:
+            await self._backfill_month_start()
         self.async_on_remove(
             async_track_state_change_event(self.hass, [self._source], self._source_changed)
         )
         self._process(self.hass.states.get(self._source))
+
+    async def _backfill_month_start(self) -> None:
+        """Eerste keer: het verbruik sinds de 1e van de maand uit de recorder halen.
+
+        Wordt gewaardeerd tegen de prijs van nu (die binnen een maand zelden verandert).
+        Lukt het niet (geen recorder, geen historiek), dan start de teller gewoon nu.
+        """
+        if "recorder" not in self.hass.config.components:
+            return
+        try:
+            from homeassistant.components.recorder import get_instance, history
+
+            start = dt_util.now(BRUSSELS).replace(day=1, hour=0, minute=0, second=0, microsecond=0)
+            states = await get_instance(self.hass).async_add_executor_job(
+                lambda: history.state_changes_during_period(
+                    self.hass, start, None, self._source, include_start_time_state=True, no_attributes=False
+                ).get(self._source, [])
+            )
+            current = self.hass.states.get(self._source)
+            first = next((st for st in states if st.state not in ("unknown", "unavailable")), None)
+            if first is None or current is None:
+                return
+            factor = self._kwh_factor(current.attributes.get("unit_of_measurement"))
+            res = self._costs()
+            if factor is None or res is None:
+                return
+            delta = float(current.state) - float(first.state)
+            if delta > 0:
+                self._cost = delta * factor * res[1].price_per_kwh
+                self._last_reading = float(current.state)  # niet nog eens boeken
+        except Exception:  # noqa: BLE001 - nooit de sensor laten falen om een terugblik
+            return
 
     # --- berekening -------------------------------------------------------------
 
