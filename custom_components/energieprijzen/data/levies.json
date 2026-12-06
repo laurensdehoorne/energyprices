@@ -1,0 +1,14 @@
+{
+  "_bron": "Federale accijns (huishoudens, geen beschermde afnemer), c EUR/kWh EXCL. btw. Elektriciteit: wet van 25 oktober 2026 betreffende de energienorm (Belgisch Staatsblad 30.10.2026) en programmawet van 30 mei 2026; vanaf 1 aug 2026 zit de energiebijdrage in de bijzondere accijns en bestaan er geen verbruiksschijven meer voor huishoudelijke elektriciteit. Gas: programmawet van 30 mei 2026; accijns per schijf op jaarbasis (eerste 12 MWh, daarboven), energiebijdrage vanaf 1 aug 2026 op nul. Vóór 1 aug 2026: bedragen uit een afrekening (juli-december 2025) en de tariefkaart van EnergyVision; gas 9,23 EUR/MWh = 0,823 accijns + 0,0998 energiebijdrage. Groene stroom (GSC) en WKK: kosten van de leverancier uit dezelfde afrekening (2025), niet voor 2026 geverifieerd. Bijdrage Energiefonds is 0 EUR voor residentiele afnemers (vlaanderen.be).",
+  "elektriciteit": [
+    {"vanaf": "2025-07-01", "accijns_c_kwh": 4.748, "energiebijdrage_c_kwh": 0.19261, "gsc_c_kwh": 1.1, "wkk_c_kwh": 0.392},
+    {"vanaf": "2026-08-01", "accijns_c_kwh": 4.6, "energiebijdrage_c_kwh": 0.0, "gsc_c_kwh": 1.1, "wkk_c_kwh": 0.392},
+    {"vanaf": "2026-11-01", "accijns_c_kwh": 4.22, "energiebijdrage_c_kwh": 0.0, "gsc_c_kwh": 1.1, "wkk_c_kwh": 0.392},
+    {"vanaf": "2027-01-01", "accijns_c_kwh": 3.92, "energiebijdrage_c_kwh": 0.0, "gsc_c_kwh": 1.1, "wkk_c_kwh": 0.392}
+  ],
+  "gas": [
+    {"vanaf": "2025-07-01", "energiebijdrage_c_kwh": 0.0998, "accijns": [{"tot_kwh": 12000, "c_kwh": 0.823}, {"c_kwh": 0.894}]},
+    {"vanaf": "2026-08-01", "energiebijdrage_c_kwh": 0.0, "accijns": [{"tot_kwh": 12000, "c_kwh": 1.031}, {"c_kwh": 1.116}]},
+    {"vanaf": "2027-01-01", "energiebijdrage_c_kwh": 0.0, "accijns": [{"tot_kwh": 12000, "c_kwh": 1.139}, {"c_kwh": 1.224}]}
+  ]
+}

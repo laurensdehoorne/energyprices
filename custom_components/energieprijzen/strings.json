@@ -1,0 +1,106 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Energy prices",
+        "description": "Choose the region, the profile and your postcode. The postcode determines your grid operator and the suggested network costs and levies (Flanders, household).",
+        "data": {
+          "region": "Region",
+          "segment": "Profile",
+          "postcode": "Postcode"
+        }
+      },
+      "electricity": {
+        "title": "Electricity",
+        "description": "Pick the contract to track, or '—' to skip electricity. Only variable and dynamic products offered today are listed.",
+        "data": {
+          "elektriciteit_product": "Contract"
+        }
+      },
+      "gas": {
+        "title": "Natural gas",
+        "description": "Pick the contract to track, or '—' to skip gas.",
+        "data": {
+          "gas_product": "Contract"
+        }
+      },
+      "pricing": {
+        "title": "Network costs, levies and VAT",
+        "description": "The supplier rate comes from CREG Scan (excl. VAT). Add network costs, levies and VAT here. Suggested from your postcode; adjust using the amounts on your invoice. All amounts excl. VAT, except the VAT percentage.\n\n{suggestie}",
+        "data": {
+          "elektriciteit_net_variabel": "Electricity: network cost per kWh",
+          "elektriciteit_heffingen": "Electricity: levies and taxes per kWh",
+          "elektriciteit_net_vast": "Electricity: fixed network cost per year",
+          "elektriciteit_btw": "Electricity: VAT",
+          "gas_net_variabel": "Gas: network cost per kWh",
+          "gas_heffingen": "Gas: levies and taxes per kWh",
+          "gas_net_vast": "Gas: fixed network cost per year",
+          "gas_btw": "Gas: VAT"
+        }
+      },
+      "consumption": {
+        "title": "Consumption",
+        "description": "Your annual consumption selects the consumption bracket for network costs and excise. The monthly peak sets the capacity tariff (kW, average of monthly peaks; see your bill).",
+        "data": {
+          "elektriciteit_kwh_per_jaar": "Electricity: annual consumption",
+          "elektriciteit_maandpiek_kw": "Electricity: average monthly peak (on your bill, capacity tariff)",
+          "gas_kwh_per_jaar": "Gas: annual consumption"
+        }
+      }
+    },
+    "abort": {
+      "already_configured": "This region and profile are already set up",
+      "cannot_connect": "CREG Scan is unreachable or its response is unreadable. Try again later.",
+      "no_product": "Pick at least one contract (electricity or gas)."
+    },
+    "error": {
+      "invalid_postcode": "A postcode has 4 digits.",
+      "unknown_postcode": "This postcode is not in a Flemish grid area."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Consumption, network costs and VAT",
+        "description": "All amounts excl. VAT, except the VAT percentage.",
+        "data": {
+          "elektriciteit_kwh_per_jaar": "Electricity: annual consumption",
+          "gas_kwh_per_jaar": "Gas: annual consumption",
+          "elektriciteit_net_variabel": "Electricity: network cost per kWh",
+          "elektriciteit_heffingen": "Electricity: levies and taxes per kWh",
+          "elektriciteit_net_vast": "Electricity: fixed network cost per year",
+          "elektriciteit_btw": "Electricity: VAT",
+          "gas_net_variabel": "Gas: network cost per kWh",
+          "gas_heffingen": "Gas: levies and taxes per kWh",
+          "gas_net_vast": "Gas: fixed network cost per year",
+          "gas_btw": "Gas: VAT"
+        }
+      }
+    }
+  },
+  "selector": {
+    "region": {
+      "options": {
+        "vlaanderen": "Vlaanderen",
+        "brussel": "Brussel",
+        "wallonie": "Wallonië"
+      }
+    },
+    "segment": {
+      "options": {
+        "resid": "Household",
+        "prof": "Small business / self-employed"
+      }
+    }
+  },
+  "entity": {
+    "sensor": {
+      "prijs": {
+        "name": "Price per kWh"
+      },
+      "maandkost": {
+        "name": "Estimated monthly cost"
+      }
+    }
+  }
+}

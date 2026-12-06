@@ -1,0 +1,106 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Energieprijzen",
+        "description": "Kies het gewest, het profiel en je postcode. Met de postcode bepalen we je netbeheerder en stellen we de netkosten en heffingen voor (Vlaanderen, particulier).",
+        "data": {
+          "region": "Gewest",
+          "segment": "Profiel",
+          "postcode": "Postcode"
+        }
+      },
+      "electricity": {
+        "title": "Elektriciteit",
+        "description": "Kies het contract waarvan je de prijs wil volgen, of '—' om elektriciteit over te slaan. Alleen variabele en dynamische producten die vandaag aangeboden worden staan in de lijst.",
+        "data": {
+          "elektriciteit_product": "Contract"
+        }
+      },
+      "gas": {
+        "title": "Aardgas",
+        "description": "Kies het contract waarvan je de prijs wil volgen, of '—' om aardgas over te slaan.",
+        "data": {
+          "gas_product": "Contract"
+        }
+      },
+      "pricing": {
+        "title": "Netkosten, heffingen en btw",
+        "description": "Het leverancierstarief komt uit CREG Scan (excl. btw). Netkosten, heffingen en btw tel je hier bij. Voorgesteld op basis van je postcode; pas aan met de bedragen op je factuur. Alle bedragen excl. btw, behalve het btw-percentage.\n\n{suggestie}",
+        "data": {
+          "elektriciteit_net_variabel": "Elektriciteit: netkosten per kWh",
+          "elektriciteit_heffingen": "Elektriciteit: heffingen en taksen per kWh",
+          "elektriciteit_net_vast": "Elektriciteit: vaste netkosten per jaar",
+          "elektriciteit_btw": "Elektriciteit: btw",
+          "gas_net_variabel": "Gas: netkosten per kWh",
+          "gas_heffingen": "Gas: heffingen en taksen per kWh",
+          "gas_net_vast": "Gas: vaste netkosten per jaar",
+          "gas_btw": "Gas: btw"
+        }
+      },
+      "consumption": {
+        "title": "Verbruik",
+        "description": "Je jaarverbruik bepaalt de verbruiksschijf van de netkosten en accijnzen. De maandpiek bepaalt het capaciteitstarief (kW, gemiddelde van de maandpieken; zie je afrekening).",
+        "data": {
+          "elektriciteit_kwh_per_jaar": "Elektriciteit: verbruik per jaar",
+          "elektriciteit_maandpiek_kw": "Elektriciteit: gemiddelde maandpiek (staat op je afrekening, capaciteitstarief)",
+          "gas_kwh_per_jaar": "Gas: verbruik per jaar"
+        }
+      }
+    },
+    "abort": {
+      "already_configured": "Dit gewest en profiel zijn al ingesteld",
+      "cannot_connect": "CREG Scan is niet bereikbaar of het antwoord is onleesbaar. Probeer het later opnieuw.",
+      "no_product": "Kies minstens één contract (elektriciteit of gas)."
+    },
+    "error": {
+      "invalid_postcode": "Een postcode bestaat uit 4 cijfers.",
+      "unknown_postcode": "Deze postcode hoort niet bij een Vlaams netgebied."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Verbruik, netkosten en btw",
+        "description": "Alle bedragen excl. btw, behalve het btw-percentage.",
+        "data": {
+          "elektriciteit_kwh_per_jaar": "Elektriciteit: verbruik per jaar",
+          "gas_kwh_per_jaar": "Gas: verbruik per jaar",
+          "elektriciteit_net_variabel": "Elektriciteit: netkosten per kWh",
+          "elektriciteit_heffingen": "Elektriciteit: heffingen en taksen per kWh",
+          "elektriciteit_net_vast": "Elektriciteit: vaste netkosten per jaar",
+          "elektriciteit_btw": "Elektriciteit: btw",
+          "gas_net_variabel": "Gas: netkosten per kWh",
+          "gas_heffingen": "Gas: heffingen en taksen per kWh",
+          "gas_net_vast": "Gas: vaste netkosten per jaar",
+          "gas_btw": "Gas: btw"
+        }
+      }
+    }
+  },
+  "selector": {
+    "region": {
+      "options": {
+        "vlaanderen": "Vlaanderen",
+        "brussel": "Brussel",
+        "wallonie": "Wallonië"
+      }
+    },
+    "segment": {
+      "options": {
+        "resid": "Particulier",
+        "prof": "Kmo / zelfstandige"
+      }
+    }
+  },
+  "entity": {
+    "sensor": {
+      "prijs": {
+        "name": "Prijs per kWh"
+      },
+      "maandkost": {
+        "name": "Geschatte maandkost"
+      }
+    }
+  }
+}

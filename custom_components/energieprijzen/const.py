@@ -1,0 +1,57 @@
+"""Constanten voor Energieprijzen."""
+from zoneinfo import ZoneInfo
+
+DOMAIN = "energieprijzen"
+TIMEZONE = "Europe/Brussels"
+BRUSSELS = ZoneInfo(TIMEZONE)
+
+# CREG Scan (https://www.cregscan.be) laadt zijn gegevens uit deze interne,
+# niet-gedocumenteerde API. De sleutel hieronder levert de site zelf aan elke
+# bezoeker mee in zijn JavaScript; hij is niet voor ons uitgegeven. Verandert de
+# site, dan kan dit zonder verwittiging breken: de sensoren worden dan
+# onbeschikbaar (nooit een fout getal).
+API_URL = "https://www.creg.be/cregscan-api/elastic"
+CURRENT_MONTH_URL = "https://www.creg.be/nl/cregscan-api/elastic/current-month/creg"
+API_AUTH = "Basic Y3JlZy1iZS1kODp4MEIzdDVicHlvbmlHNzhQRkxKdg=="
+SOURCE_URL = "https://www.cregscan.be/nl/cheapest_products/elek_afn/resid/VL"
+
+CONF_REGION = "region"
+CONF_SEGMENT = "segment"
+CONF_POSTCODE = "postcode"
+CONF_ELEC_PRODUCT = "elektriciteit_product"
+CONF_GAS_PRODUCT = "gas_product"
+CONF_ELEC_KWH = "elektriciteit_kwh_per_jaar"
+CONF_ELEC_PEAK = "elektriciteit_maandpiek_kw"
+CONF_GAS_KWH = "gas_kwh_per_jaar"
+CONF_ELEC_NET_VAR = "elektriciteit_net_variabel"
+CONF_ELEC_LEVIES = "elektriciteit_heffingen"
+CONF_ELEC_NET_FIXED = "elektriciteit_net_vast"
+CONF_ELEC_VAT = "elektriciteit_btw"
+CONF_GAS_NET_VAR = "gas_net_variabel"
+CONF_GAS_LEVIES = "gas_heffingen"
+CONF_GAS_NET_FIXED = "gas_net_vast"
+CONF_GAS_VAT = "gas_btw"
+
+NO_PRODUCT = "geen"
+DEFAULT_REGION = "vlaanderen"
+DEFAULT_SEGMENT = "resid"
+# gewest -> code in de CREG Scan-index
+REGIONS = {"vlaanderen": "VL", "brussel": "BXL", "wallonie": "WA"}
+# particulier / kmo-zelfstandige
+SEGMENTS = ("resid", "prof")
+
+# Standaardverbruik waarop CREG Scan de jaarkost berekent (kWh per jaar).
+REFERENCE_KWH = {
+    "elek_afn_resid": 3500,
+    "gas_resid": 17000,
+    "elek_afn_prof": 50000,
+    "gas_prof": 100000,
+}
+
+# Beginwaarden; vul je eigen cijfers in vanuit je factuur / de tarieven van je
+# netbeheerder. Netkosten en heffingen staan op 0 omdat ze per netbeheerder en
+# per jaar verschillen.
+DEFAULT_ELEC_KWH = 3500
+DEFAULT_GAS_KWH = 17000
+DEFAULT_ELEC_VAT = 6.0
+DEFAULT_GAS_VAT = 6.0

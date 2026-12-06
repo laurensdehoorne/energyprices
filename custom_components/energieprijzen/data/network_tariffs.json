@@ -1,0 +1,656 @@
+{
+ "2025": {
+  "Fluvius Antwerpen": {
+   "elektriciteit": {
+    "capaciteit_eur_kw_jaar": 50.242,
+    "databeheer_eur_jaar": 17.51,
+    "kwh_eur_mwh": 56.5102
+   },
+   "gas": {
+    "databeheer_eur_jaar": 17.51,
+    "klassen": [
+     {
+      "max_kwh": 5000,
+      "prop_eur_mwh": 19.7843,
+      "vast_eur_jaar": 13.43
+     },
+     {
+      "max_kwh": 150000,
+      "prop_eur_mwh": 8.2087,
+      "vast_eur_jaar": 71.32
+     },
+     {
+      "max_kwh": 1000000,
+      "prop_eur_mwh": 5.4697,
+      "vast_eur_jaar": 482.17
+     }
+    ]
+   }
+  },
+  "Fluvius Halle-Vilvoorde": {
+   "elektriciteit": {
+    "capaciteit_eur_kw_jaar": 56.1845,
+    "databeheer_eur_jaar": 17.51,
+    "kwh_eur_mwh": 58.5278
+   },
+   "gas": {
+    "databeheer_eur_jaar": 17.51,
+    "klassen": [
+     {
+      "max_kwh": 5000,
+      "prop_eur_mwh": 21.1386,
+      "vast_eur_jaar": 14.6
+     },
+     {
+      "max_kwh": 150000,
+      "prop_eur_mwh": 8.5538,
+      "vast_eur_jaar": 77.54
+     },
+     {
+      "max_kwh": 1000000,
+      "prop_eur_mwh": 5.5761,
+      "vast_eur_jaar": 524.2
+     }
+    ]
+   }
+  },
+  "Fluvius Imewo": {
+   "elektriciteit": {
+    "capaciteit_eur_kw_jaar": 53.2422,
+    "databeheer_eur_jaar": 17.51,
+    "kwh_eur_mwh": 58.9031
+   },
+   "gas": {
+    "databeheer_eur_jaar": 17.51,
+    "klassen": [
+     {
+      "max_kwh": 5000,
+      "prop_eur_mwh": 23.148,
+      "vast_eur_jaar": 16.05
+     },
+     {
+      "max_kwh": 150000,
+      "prop_eur_mwh": 9.3171,
+      "vast_eur_jaar": 85.22
+     },
+     {
+      "max_kwh": 1000000,
+      "prop_eur_mwh": 6.0445,
+      "vast_eur_jaar": 576.11
+     }
+    ]
+   }
+  },
+  "Fluvius Kempen": {
+   "elektriciteit": {
+    "capaciteit_eur_kw_jaar": 53.112,
+    "databeheer_eur_jaar": 17.51,
+    "kwh_eur_mwh": 60.7412
+   },
+   "gas": {
+    "databeheer_eur_jaar": 17.51,
+    "klassen": [
+     {
+      "max_kwh": 5000,
+      "prop_eur_mwh": 20.0356,
+      "vast_eur_jaar": 13.87
+     },
+     {
+      "max_kwh": 150000,
+      "prop_eur_mwh": 8.0793,
+      "vast_eur_jaar": 73.67
+     },
+     {
+      "max_kwh": 1000000,
+      "prop_eur_mwh": 5.2503,
+      "vast_eur_jaar": 498.03
+     }
+    ]
+   }
+  },
+  "Fluvius Limburg": {
+   "elektriciteit": {
+    "capaciteit_eur_kw_jaar": 48.8733,
+    "databeheer_eur_jaar": 17.51,
+    "kwh_eur_mwh": 64.1264
+   },
+   "gas": {
+    "databeheer_eur_jaar": 17.51,
+    "klassen": [
+     {
+      "max_kwh": 5000,
+      "prop_eur_mwh": 19.6727,
+      "vast_eur_jaar": 12.57
+     },
+     {
+      "max_kwh": 150000,
+      "prop_eur_mwh": 8.8447,
+      "vast_eur_jaar": 66.72
+     },
+     {
+      "max_kwh": 1000000,
+      "prop_eur_mwh": 6.2826,
+      "vast_eur_jaar": 451.03
+     }
+    ]
+   }
+  },
+  "Fluvius Midden-Vlaanderen": {
+   "elektriciteit": {
+    "capaciteit_eur_kw_jaar": 49.0426,
+    "databeheer_eur_jaar": 17.51,
+    "kwh_eur_mwh": 52.898
+   },
+   "gas": {
+    "databeheer_eur_jaar": 17.51,
+    "klassen": [
+     {
+      "max_kwh": 5000,
+      "prop_eur_mwh": 20.1272,
+      "vast_eur_jaar": 13.82
+     },
+     {
+      "max_kwh": 150000,
+      "prop_eur_mwh": 8.2179,
+      "vast_eur_jaar": 73.38
+     },
+     {
+      "max_kwh": 1000000,
+      "prop_eur_mwh": 5.4,
+      "vast_eur_jaar": 496.07
+     }
+    ]
+   }
+  },
+  "Fluvius West": {
+   "elektriciteit": {
+    "capaciteit_eur_kw_jaar": 56.9324,
+    "databeheer_eur_jaar": 17.51,
+    "kwh_eur_mwh": 70.4385
+   },
+   "gas": {
+    "databeheer_eur_jaar": 17.51,
+    "klassen": [
+     {
+      "max_kwh": 5000,
+      "prop_eur_mwh": 23.4132,
+      "vast_eur_jaar": 16.18
+     },
+     {
+      "max_kwh": 150000,
+      "prop_eur_mwh": 9.4706,
+      "vast_eur_jaar": 85.91
+     },
+     {
+      "max_kwh": 1000000,
+      "prop_eur_mwh": 6.1715,
+      "vast_eur_jaar": 580.76
+     }
+    ]
+   }
+  },
+  "Fluvius Zenne-Dijle": {
+   "elektriciteit": {
+    "capaciteit_eur_kw_jaar": 55.7995,
+    "databeheer_eur_jaar": 17.51,
+    "kwh_eur_mwh": 60.61
+   },
+   "gas": {
+    "databeheer_eur_jaar": 17.51,
+    "klassen": [
+     {
+      "max_kwh": 5000,
+      "prop_eur_mwh": 22.5586,
+      "vast_eur_jaar": 15.72
+     },
+     {
+      "max_kwh": 150000,
+      "prop_eur_mwh": 9.0146,
+      "vast_eur_jaar": 83.45
+     },
+     {
+      "max_kwh": 1000000,
+      "prop_eur_mwh": 5.8099,
+      "vast_eur_jaar": 564.16
+     }
+    ]
+   }
+  }
+ },
+ "2026": {
+  "Fluvius Antwerpen": {
+   "elektriciteit": {
+    "capaciteit_eur_kw_jaar": 49.403656,
+    "databeheer_eur_jaar": 17.85,
+    "kwh_eur_mwh": 50.5027
+   },
+   "gas": {
+    "databeheer_eur_jaar": 17.85,
+    "klassen": [
+     {
+      "max_kwh": 5000,
+      "prop_eur_mwh": 21.2869,
+      "vast_eur_jaar": 14.79
+     },
+     {
+      "max_kwh": 150000,
+      "prop_eur_mwh": 8.5442,
+      "vast_eur_jaar": 78.51
+     },
+     {
+      "max_kwh": 1000000,
+      "prop_eur_mwh": 5.5291,
+      "vast_eur_jaar": 530.78
+     }
+    ]
+   }
+  },
+  "Fluvius Halle-Vilvoorde": {
+   "elektriciteit": {
+    "capaciteit_eur_kw_jaar": 56.042896,
+    "databeheer_eur_jaar": 17.85,
+    "kwh_eur_mwh": 53.177
+   },
+   "gas": {
+    "databeheer_eur_jaar": 17.85,
+    "klassen": [
+     {
+      "max_kwh": 5000,
+      "prop_eur_mwh": 23.5451,
+      "vast_eur_jaar": 16.59
+     },
+     {
+      "max_kwh": 150000,
+      "prop_eur_mwh": 9.2477,
+      "vast_eur_jaar": 88.09
+     },
+     {
+      "max_kwh": 1000000,
+      "prop_eur_mwh": 5.8647,
+      "vast_eur_jaar": 595.54
+     }
+    ]
+   }
+  },
+  "Fluvius Imewo": {
+   "elektriciteit": {
+    "capaciteit_eur_kw_jaar": 54.200982,
+    "databeheer_eur_jaar": 17.85,
+    "kwh_eur_mwh": 52.2864
+   },
+   "gas": {
+    "databeheer_eur_jaar": 17.85,
+    "klassen": [
+     {
+      "max_kwh": 5000,
+      "prop_eur_mwh": 24.79,
+      "vast_eur_jaar": 17.56
+     },
+     {
+      "max_kwh": 150000,
+      "prop_eur_mwh": 9.6603,
+      "vast_eur_jaar": 93.22
+     },
+     {
+      "max_kwh": 1000000,
+      "prop_eur_mwh": 6.0804,
+      "vast_eur_jaar": 630.21
+     }
+    ]
+   }
+  },
+  "Fluvius Kempen": {
+   "elektriciteit": {
+    "capaciteit_eur_kw_jaar": 56.206986,
+    "databeheer_eur_jaar": 17.85,
+    "kwh_eur_mwh": 59.7838
+   },
+   "gas": {
+    "databeheer_eur_jaar": 17.85,
+    "klassen": [
+     {
+      "max_kwh": 5000,
+      "prop_eur_mwh": 21.4612,
+      "vast_eur_jaar": 15.25
+     },
+     {
+      "max_kwh": 150000,
+      "prop_eur_mwh": 8.3194,
+      "vast_eur_jaar": 80.97
+     },
+     {
+      "max_kwh": 1000000,
+      "prop_eur_mwh": 5.2099,
+      "vast_eur_jaar": 547.41
+     }
+    ]
+   }
+  },
+  "Fluvius Limburg": {
+   "elektriciteit": {
+    "capaciteit_eur_kw_jaar": 49.046938,
+    "databeheer_eur_jaar": 17.85,
+    "kwh_eur_mwh": 54.2695
+   },
+   "gas": {
+    "databeheer_eur_jaar": 17.85,
+    "klassen": [
+     {
+      "max_kwh": 5000,
+      "prop_eur_mwh": 21.1346,
+      "vast_eur_jaar": 13.76
+     },
+     {
+      "max_kwh": 150000,
+      "prop_eur_mwh": 9.2729,
+      "vast_eur_jaar": 73.08
+     },
+     {
+      "max_kwh": 1000000,
+      "prop_eur_mwh": 6.4663,
+      "vast_eur_jaar": 494.08
+     }
+    ]
+   }
+  },
+  "Fluvius Midden-Vlaanderen": {
+   "elektriciteit": {
+    "capaciteit_eur_kw_jaar": 50.123982,
+    "databeheer_eur_jaar": 17.85,
+    "kwh_eur_mwh": 49.8061
+   },
+   "gas": {
+    "databeheer_eur_jaar": 17.85,
+    "klassen": [
+     {
+      "max_kwh": 5000,
+      "prop_eur_mwh": 21.86,
+      "vast_eur_jaar": 15.41
+     },
+     {
+      "max_kwh": 150000,
+      "prop_eur_mwh": 8.5838,
+      "vast_eur_jaar": 81.8
+     },
+     {
+      "max_kwh": 1000000,
+      "prop_eur_mwh": 5.4424,
+      "vast_eur_jaar": 553.01
+     }
+    ]
+   }
+  },
+  "Fluvius West": {
+   "elektriciteit": {
+    "capaciteit_eur_kw_jaar": 57.099573,
+    "databeheer_eur_jaar": 17.85,
+    "kwh_eur_mwh": 63.1937
+   },
+   "gas": {
+    "databeheer_eur_jaar": 17.85,
+    "klassen": [
+     {
+      "max_kwh": 5000,
+      "prop_eur_mwh": 25.4207,
+      "vast_eur_jaar": 17.95
+     },
+     {
+      "max_kwh": 150000,
+      "prop_eur_mwh": 9.9528,
+      "vast_eur_jaar": 95.3
+     },
+     {
+      "max_kwh": 1000000,
+      "prop_eur_mwh": 6.2929,
+      "vast_eur_jaar": 644.3
+     }
+    ]
+   }
+  },
+  "Fluvius Zenne-Dijle": {
+   "elektriciteit": {
+    "capaciteit_eur_kw_jaar": 56.122864,
+    "databeheer_eur_jaar": 17.85,
+    "kwh_eur_mwh": 55.3921
+   },
+   "gas": {
+    "databeheer_eur_jaar": 17.85,
+    "klassen": [
+     {
+      "max_kwh": 5000,
+      "prop_eur_mwh": 24.5521,
+      "vast_eur_jaar": 17.36
+     },
+     {
+      "max_kwh": 150000,
+      "prop_eur_mwh": 9.5895,
+      "vast_eur_jaar": 92.19
+     },
+     {
+      "max_kwh": 1000000,
+      "prop_eur_mwh": 6.0491,
+      "vast_eur_jaar": 623.25
+     }
+    ]
+   }
+  }
+ },
+ "2027": {
+  "Fluvius Antwerpen": {
+   "elektriciteit": {
+    "capaciteit_eur_kw_jaar": 53.865018,
+    "databeheer_eur_jaar": 18.48,
+    "kwh_eur_mwh": 53.58925
+   },
+   "gas": {
+    "databeheer_eur_jaar": 18.48,
+    "klassen": [
+     {
+      "max_kwh": 5000,
+      "prop_eur_mwh": 20.9206,
+      "vast_eur_jaar": 14.34
+     },
+     {
+      "max_kwh": 150000,
+      "prop_eur_mwh": 8.5664,
+      "vast_eur_jaar": 76.12
+     },
+     {
+      "max_kwh": 1000000,
+      "prop_eur_mwh": 5.6432,
+      "vast_eur_jaar": 514.6
+     }
+    ]
+   }
+  },
+  "Fluvius Halle-Vilvoorde": {
+   "elektriciteit": {
+    "capaciteit_eur_kw_jaar": 59.770409,
+    "databeheer_eur_jaar": 18.48,
+    "kwh_eur_mwh": 55.66175
+   },
+   "gas": {
+    "databeheer_eur_jaar": 18.48,
+    "klassen": [
+     {
+      "max_kwh": 5000,
+      "prop_eur_mwh": 21.7233,
+      "vast_eur_jaar": 15.15
+     },
+     {
+      "max_kwh": 150000,
+      "prop_eur_mwh": 8.6665,
+      "vast_eur_jaar": 80.45
+     },
+     {
+      "max_kwh": 1000000,
+      "prop_eur_mwh": 5.5771,
+      "vast_eur_jaar": 543.86
+     }
+    ]
+   }
+  },
+  "Fluvius Imewo": {
+   "elektriciteit": {
+    "capaciteit_eur_kw_jaar": 57.561838,
+    "databeheer_eur_jaar": 18.48,
+    "kwh_eur_mwh": 55.43413
+   },
+   "gas": {
+    "databeheer_eur_jaar": 18.48,
+    "klassen": [
+     {
+      "max_kwh": 5000,
+      "prop_eur_mwh": 24.2171,
+      "vast_eur_jaar": 17.05
+     },
+     {
+      "max_kwh": 150000,
+      "prop_eur_mwh": 9.5224,
+      "vast_eur_jaar": 90.54
+     },
+     {
+      "max_kwh": 1000000,
+      "prop_eur_mwh": 6.0454,
+      "vast_eur_jaar": 612.09
+     }
+    ]
+   }
+  },
+  "Fluvius Kempen": {
+   "elektriciteit": {
+    "capaciteit_eur_kw_jaar": 61.24452,
+    "databeheer_eur_jaar": 18.48,
+    "kwh_eur_mwh": 64.63739
+   },
+   "gas": {
+    "databeheer_eur_jaar": 18.48,
+    "klassen": [
+     {
+      "max_kwh": 5000,
+      "prop_eur_mwh": 20.4201,
+      "vast_eur_jaar": 14.18
+     },
+     {
+      "max_kwh": 150000,
+      "prop_eur_mwh": 8.1992,
+      "vast_eur_jaar": 75.3
+     },
+     {
+      "max_kwh": 1000000,
+      "prop_eur_mwh": 5.3075,
+      "vast_eur_jaar": 509.05
+     }
+    ]
+   }
+  },
+  "Fluvius Limburg": {
+   "elektriciteit": {
+    "capaciteit_eur_kw_jaar": 54.206377,
+    "databeheer_eur_jaar": 18.48,
+    "kwh_eur_mwh": 58.91931
+   },
+   "gas": {
+    "databeheer_eur_jaar": 18.48,
+    "klassen": [
+     {
+      "max_kwh": 5000,
+      "prop_eur_mwh": 20.6835,
+      "vast_eur_jaar": 13.16
+     },
+     {
+      "max_kwh": 150000,
+      "prop_eur_mwh": 9.347,
+      "vast_eur_jaar": 69.85
+     },
+     {
+      "max_kwh": 1000000,
+      "prop_eur_mwh": 6.6647,
+      "vast_eur_jaar": 472.21
+     }
+    ]
+   }
+  },
+  "Fluvius Midden-Vlaanderen": {
+   "elektriciteit": {
+    "capaciteit_eur_kw_jaar": 55.681074,
+    "databeheer_eur_jaar": 18.48,
+    "kwh_eur_mwh": 56.71289
+   },
+   "gas": {
+    "databeheer_eur_jaar": 18.48,
+    "klassen": [
+     {
+      "max_kwh": 5000,
+      "prop_eur_mwh": 21.1305,
+      "vast_eur_jaar": 14.56
+     },
+     {
+      "max_kwh": 150000,
+      "prop_eur_mwh": 8.5797,
+      "vast_eur_jaar": 77.33
+     },
+     {
+      "max_kwh": 1000000,
+      "prop_eur_mwh": 5.61,
+      "vast_eur_jaar": 522.79
+     }
+    ]
+   }
+  },
+  "Fluvius West": {
+   "elektriciteit": {
+    "capaciteit_eur_kw_jaar": 62.453983,
+    "databeheer_eur_jaar": 18.48,
+    "kwh_eur_mwh": 68.06924
+   },
+   "gas": {
+    "databeheer_eur_jaar": 18.48,
+    "klassen": [
+     {
+      "max_kwh": 5000,
+      "prop_eur_mwh": 22.9448,
+      "vast_eur_jaar": 16.13
+     },
+     {
+      "max_kwh": 150000,
+      "prop_eur_mwh": 9.0467,
+      "vast_eur_jaar": 85.63
+     },
+     {
+      "max_kwh": 1000000,
+      "prop_eur_mwh": 5.7582,
+      "vast_eur_jaar": 578.91
+     }
+    ]
+   }
+  },
+  "Fluvius Zenne-Dijle": {
+   "elektriciteit": {
+    "capaciteit_eur_kw_jaar": 58.859522,
+    "databeheer_eur_jaar": 18.48,
+    "kwh_eur_mwh": 58.5259
+   },
+   "gas": {
+    "databeheer_eur_jaar": 18.48,
+    "klassen": [
+     {
+      "max_kwh": 5000,
+      "prop_eur_mwh": 22.7633,
+      "vast_eur_jaar": 15.92
+     },
+     {
+      "max_kwh": 150000,
+      "prop_eur_mwh": 9.0475,
+      "vast_eur_jaar": 84.51
+     },
+     {
+      "max_kwh": 1000000,
+      "prop_eur_mwh": 5.8021,
+      "vast_eur_jaar": 571.32
+     }
+    ]
+   }
+  }
+ }
+}
