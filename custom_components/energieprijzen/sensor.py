@@ -1,6 +1,7 @@
 """Sensoren: prijs per kWh en geschatte maandkost, voor elektriciteit en gas."""
 from __future__ import annotations
 
+import calendar
 from dataclasses import dataclass
 from typing import Any
 
@@ -16,8 +17,10 @@ from homeassistant.helpers.update_coordinator import CoordinatorEntity
 from . import EnergieprijzenConfigEntry
 from .const import (
     BRUSSELS,
+    CONF_ELEC_ADVANCE,
     CONF_ELEC_METER,
     CONF_ELEC_START,
+    CONF_GAS_ADVANCE,
     CONF_GAS_KWH_PER_M3,
     CONF_GAS_METER,
     CONF_GAS_START,
@@ -199,8 +202,8 @@ class EnergieprijzenSensor(CoordinatorEntity[EnergieprijzenCoordinator], SensorE
             "geschiedenis": history,
             "bron_url": SOURCE_URL,
         }
-        if latest.type == "VAST":
-            attrs["ingangsdatum"] = self._start().isoformat() if self._start() else None
+        if self._start():
+            attrs["ingangsdatum"] = self._start().isoformat()
         elif len(ed.series) > 1:
             prev = ed.series[-2]
             try:
@@ -329,9 +332,23 @@ class MonthlyConsumptionCostSensor(EnergieprijzenSensor, RestoreEntity):
     @property
     def extra_state_attributes(self) -> dict[str, Any]:
         attrs: dict[str, Any] = {"bron": self._source, "maand": self._month}
+        if self._start():
+            attrs["ingangsdatum"] = self._start().isoformat()
         if (res := self._costs()) is not None:
             costs = res[1]
             fixed_month = round(costs.monthly_cost - costs.price_per_kwh * costs.annual_kwh / 12, 2)
             attrs["vaste_kosten_per_maand"] = fixed_month
+            now = dt_util.now(BRUSSELS)
+            days = calendar.monthrange(now.year, now.month)[1]
+            first = date(now.year, now.month, 1)
+            begin = max(first, self._start() or first)  # contract gestart in deze maand
+            fixed_so_far = round(fixed_month * ((now.date() - begin).days + 1) / days, 2) if now.date() >= begin else 0.0
+            attrs["vaste_kosten_tot_nu"] = fixed_so_far
+            attrs["kost_tot_nu_incl_vaste_kosten"] = round(self._cost + fixed_so_far, 2)
             attrs["totaal_incl_vaste_kosten"] = round(self._cost + fixed_month, 2)
+            conf = {**self._entry.data, **self._entry.options}
+            advance = float(conf.get(CONF_ELEC_ADVANCE if self._energy == "electricity" else CONF_GAS_ADVANCE) or 0)
+            if advance > 0:
+                attrs["voorschot_per_maand"] = advance
+                attrs["verschil_met_voorschot_tot_nu"] = round(advance - (self._cost + fixed_so_far), 2)
         return attrs

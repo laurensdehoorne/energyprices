@@ -184,7 +184,7 @@ async def test_maandkost_uit_gasmeter(hass):
         r = await hass.config_entries.flow.async_configure(
             r["flow_id"],
             {"gas_kwh_per_jaar": 17000, "gas_ingangsdatum": "2026-05-12",
-             "gas_meter": "sensor.p1_gas", "gas_kwh_per_m3": 10.0},
+             "gas_meter": "sensor.p1_gas", "gas_kwh_per_m3": 10.0, "gas_voorschot": 120.0},
         )
         defaults = {str(k): k.default() for k in r["data_schema"].schema}
         r = await hass.config_entries.flow.async_configure(r["flow_id"], defaults)
@@ -204,4 +204,7 @@ async def test_maandkost_uit_gasmeter(hass):
     hass.states.async_set("sensor.p1_gas", "103.5", {"unit_of_measurement": "m³"})
     await hass.async_block_till_done()
     assert float(hass.states.get(cost_id).state) == pytest.approx(3.5 * 10.0 * price, abs=0.01)
-    assert "vaste_kosten_per_maand" in hass.states.get(cost_id).attributes
+    attrs = hass.states.get(cost_id).attributes
+    assert "vaste_kosten_per_maand" in attrs and attrs["voorschot_per_maand"] == 120.0
+    assert attrs["ingangsdatum"] == "2026-05-12"
+    assert attrs["verschil_met_voorschot_tot_nu"] == pytest.approx(120.0 - attrs["kost_tot_nu_incl_vaste_kosten"], abs=0.01)

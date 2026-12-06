@@ -45,11 +45,13 @@
           "elektriciteit_kwh_per_jaar": "Elektriciteit: verbruik per jaar",
           "elektriciteit_maandpiek_kw": "Elektriciteit: gemiddelde maandpiek (staat op je afrekening, capaciteitstarief)",
           "gas_kwh_per_jaar": "Gas: verbruik per jaar",
-          "elektriciteit_ingangsdatum": "Elektriciteit: ingangsdatum van je vaste contract",
-          "gas_ingangsdatum": "Gas: ingangsdatum van je vaste contract",
+          "elektriciteit_ingangsdatum": "Elektriciteit: ingangsdatum van je contract",
+          "gas_ingangsdatum": "Gas: ingangsdatum van je contract",
           "elektriciteit_meter": "Elektriciteit: totaalteller voor de maandkost (optioneel, bv. HomeWizard Energy import)",
           "gas_meter": "Gas: totaalteller voor de maandkost (optioneel, bv. HomeWizard Gas)",
-          "gas_kwh_per_m3": "Gas: kWh per m³ (omrekeningsfactor van je factuur)"
+          "gas_kwh_per_m3": "Gas: kWh per m³ (omrekeningsfactor van je factuur)",
+          "elektriciteit_voorschot": "Elektriciteit: voorschot per maand incl. btw (0 = geen)",
+          "gas_voorschot": "Gas: voorschot per maand incl. btw (0 = geen)"
         }
       }
     },
@@ -79,11 +81,13 @@
           "gas_heffingen": "Gas: heffingen en taksen per kWh",
           "gas_net_vast": "Gas: vaste netkosten per jaar",
           "gas_btw": "Gas: btw",
-          "elektriciteit_ingangsdatum": "Elektriciteit: ingangsdatum van je vaste contract",
-          "gas_ingangsdatum": "Gas: ingangsdatum van je vaste contract",
+          "elektriciteit_ingangsdatum": "Elektriciteit: ingangsdatum van je contract",
+          "gas_ingangsdatum": "Gas: ingangsdatum van je contract",
           "elektriciteit_meter": "Elektriciteit: totaalteller voor de maandkost (optioneel, bv. HomeWizard Energy import)",
           "gas_meter": "Gas: totaalteller voor de maandkost (optioneel, bv. HomeWizard Gas)",
-          "gas_kwh_per_m3": "Gas: kWh per m³ (omrekeningsfactor van je factuur)"
+          "gas_kwh_per_m3": "Gas: kWh per m³ (omrekeningsfactor van je factuur)",
+          "elektriciteit_voorschot": "Elektriciteit: voorschot per maand incl. btw (0 = geen)",
+          "gas_voorschot": "Gas: voorschot per maand incl. btw (0 = geen)"
         }
       }
     }

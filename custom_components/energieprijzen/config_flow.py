@@ -17,6 +17,7 @@ from homeassistant.util import dt as dt_util
 
 from .const import (
     BRUSSELS,
+    CONF_ELEC_ADVANCE,
     CONF_ELEC_KWH,
     CONF_ELEC_METER,
     CONF_ELEC_LEVIES,
@@ -26,6 +27,7 @@ from .const import (
     CONF_ELEC_PRODUCT,
     CONF_ELEC_START,
     CONF_ELEC_VAT,
+    CONF_GAS_ADVANCE,
     CONF_GAS_KWH,
     CONF_GAS_KWH_PER_M3,
     CONF_GAS_METER,
@@ -98,6 +100,30 @@ def meter_fields(data: dict[str, Any], current: dict[str, Any]) -> dict[Any, Any
             selector.NumberSelector(
                 selector.NumberSelectorConfig(min=1, max=20, step="any", mode=selector.NumberSelectorMode.BOX, unit_of_measurement="kWh/m³")
             )
+        )
+    return out
+
+
+def contract_fields(
+    data: dict[str, Any], current: dict[str, Any], fixed: set[str] | None = None
+) -> dict[Any, Any]:
+    """Ingangsdatum (verplicht voor een vast contract) en maandelijks voorschot incl. btw."""
+    out: dict[Any, Any] = {}
+    for product_key, start_key, advance_key in (
+        (CONF_ELEC_PRODUCT, CONF_ELEC_START, CONF_ELEC_ADVANCE),
+        (CONF_GAS_PRODUCT, CONF_GAS_START, CONF_GAS_ADVANCE),
+    ):
+        if not _has(data, product_key):
+            continue
+        is_fixed = (data[product_key] in fixed) if fixed is not None else (start_key in data)
+        start = current.get(start_key)
+        if is_fixed:
+            key = vol.Required(start_key, default=start) if start else vol.Required(start_key)
+        else:
+            key = vol.Optional(start_key, description={"suggested_value": start} if start else None)
+        out[key] = selector.DateSelector()
+        out[vol.Optional(advance_key, default=current.get(advance_key, 0))] = selector.NumberSelector(
+            selector.NumberSelectorConfig(min=0, step="any", mode=selector.NumberSelectorMode.BOX, unit_of_measurement="EUR/maand")
         )
     return out
 
@@ -247,10 +273,7 @@ class EnergieprijzenConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             return await self.async_step_pricing()
         schema = number_schema(_consumption_fields(self._data), {})
         # Een vast contract houdt de prijs van de maand waarin het inging.
-        extra: dict[Any, Any] = meter_fields(self._data, {})
-        for product_key, start_key in ((CONF_ELEC_PRODUCT, CONF_ELEC_START), (CONF_GAS_PRODUCT, CONF_GAS_START)):
-            if _has(self._data, product_key) and self._data[product_key] in self._fixed:
-                extra[vol.Required(start_key)] = selector.DateSelector()
+        extra: dict[Any, Any] = {**contract_fields(self._data, {}, self._fixed), **meter_fields(self._data, {})}
         return self.async_show_form(
             step_id="consumption", data_schema=schema.extend(extra) if extra else schema
         )
@@ -285,10 +308,7 @@ class EnergieprijzenOptionsFlow(config_entries.OptionsFlow):
         if _has(entry.data, CONF_GAS_PRODUCT):
             fields += (CONF_GAS_KWH,) + GAS_TAX_FIELDS
         schema = number_schema(fields, current)
-        extra: dict[Any, Any] = meter_fields(entry.data, current)
-        for start_key in (CONF_ELEC_START, CONF_GAS_START):
-            if start_key in entry.data:
-                extra[vol.Required(start_key, default=current[start_key])] = selector.DateSelector()
+        extra: dict[Any, Any] = {**contract_fields(entry.data, current), **meter_fields(entry.data, current)}
         return self.async_show_form(
             step_id="init", data_schema=schema.extend(extra) if extra else schema
         )
