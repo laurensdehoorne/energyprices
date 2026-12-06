@@ -167,3 +167,41 @@ async def test_vast_gascontract_met_ingangsdatum(hass):
         # prijs van mei 2026: (1021 - 33,02) / 17000 = 0,05812 EUR/kWh, niet die van november
         assert prijs.attributes["energieprijs_excl_btw"] == pytest.approx(0.05812, abs=1e-5)
         assert prijs.attributes["ingangsdatum"] == "2026-05-12"
+
+
+async def test_maandkost_uit_gasmeter(hass):
+    hass.states.async_set("sensor.p1_gas", "100.0", {"unit_of_measurement": "m³"})
+    with patch("custom_components.energieprijzen.config_flow.CregScanClient", FixedGasClient), patch(
+        "custom_components.energieprijzen.coordinator.CregScanClient", FixedGasClient
+    ), patch("custom_components.energieprijzen.config_flow.dt_util.now") as now:
+        now.return_value = __import__("datetime").datetime(2026, 12, 6)
+        r = await _start(hass)
+        r = await hass.config_entries.flow.async_configure(
+            r["flow_id"], {"region": "vlaanderen", "segment": "resid", "postcode": "8500"}
+        )
+        r = await hass.config_entries.flow.async_configure(r["flow_id"], {"elektriciteit_product": "geen"})
+        r = await hass.config_entries.flow.async_configure(r["flow_id"], {"gas_product": GAS_KEY})
+        r = await hass.config_entries.flow.async_configure(
+            r["flow_id"],
+            {"gas_kwh_per_jaar": 17000, "gas_ingangsdatum": "2026-05-12",
+             "gas_meter": "sensor.p1_gas", "gas_kwh_per_m3": 10.0},
+        )
+        defaults = {str(k): k.default() for k in r["data_schema"].schema}
+        r = await hass.config_entries.flow.async_configure(r["flow_id"], defaults)
+        await hass.async_block_till_done()
+
+    reg = er.async_get(hass)
+    ids = {e.unique_id: e.entity_id for e in reg.entities.values() if e.platform == DOMAIN}
+    cost_id = ids["vlaanderen_resid_gas_verbruikskost_maand"]
+    price = float(hass.states.get(ids["vlaanderen_resid_gas_prijs"]).state)
+    assert float(hass.states.get(cost_id).state) == 0.0  # eerste stand: niets boeken
+
+    hass.states.async_set("sensor.p1_gas", "102.5", {"unit_of_measurement": "m³"})
+    await hass.async_block_till_done()
+    assert float(hass.states.get(cost_id).state) == pytest.approx(2.5 * 10.0 * price, abs=0.01)
+
+    hass.states.async_set("sensor.p1_gas", "unavailable", {"unit_of_measurement": "m³"})
+    hass.states.async_set("sensor.p1_gas", "103.5", {"unit_of_measurement": "m³"})
+    await hass.async_block_till_done()
+    assert float(hass.states.get(cost_id).state) == pytest.approx(3.5 * 10.0 * price, abs=0.01)
+    assert "vaste_kosten_per_maand" in hass.states.get(cost_id).attributes

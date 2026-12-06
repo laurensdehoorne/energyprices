@@ -5,13 +5,26 @@ from dataclasses import dataclass
 from typing import Any
 
 from homeassistant.components.sensor import SensorEntity, SensorEntityDescription, SensorStateClass
-from homeassistant.core import HomeAssistant
+from homeassistant.core import Event, EventStateChangedData, HomeAssistant, callback
+from homeassistant.helpers.event import async_track_state_change_event
+from homeassistant.helpers.restore_state import ExtraStoredData, RestoredExtraData, RestoreEntity
+from homeassistant.util import dt as dt_util
 from homeassistant.helpers.device_registry import DeviceEntryType, DeviceInfo
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
 from . import EnergieprijzenConfigEntry
-from .const import CONF_ELEC_START, CONF_GAS_START, DOMAIN, SOURCE_URL
+from .const import (
+    BRUSSELS,
+    CONF_ELEC_METER,
+    CONF_ELEC_START,
+    CONF_GAS_KWH_PER_M3,
+    CONF_GAS_METER,
+    CONF_GAS_START,
+    DEFAULT_GAS_KWH_PER_M3,
+    DOMAIN,
+    SOURCE_URL,
+)
 from .coordinator import EnergieprijzenCoordinator, EnergyData
 from datetime import date
 
@@ -44,6 +57,15 @@ DESCRIPTIONS = (
     ),
 )
 
+MONTH_COST = PriceDescription(
+    key="verbruikskost_maand",
+    translation_key="verbruikskost_maand",
+    value="monthly_cost",  # niet gebruikt: de toestand komt uit de meter
+    native_unit_of_measurement="EUR",
+    state_class=SensorStateClass.TOTAL,
+    suggested_display_precision=2,
+)
+
 ICONS = {"electricity": "mdi:flash", "gas": "mdi:fire"}
 
 
@@ -51,11 +73,16 @@ async def async_setup_entry(
     hass: HomeAssistant, entry: EnergieprijzenConfigEntry, async_add_entities: AddEntitiesCallback
 ) -> None:
     coordinator = entry.runtime_data
-    async_add_entities(
+    entities: list[SensorEntity] = [
         EnergieprijzenSensor(coordinator, entry, energy, desc)
         for energy in coordinator.products
         for desc in DESCRIPTIONS
-    )
+    ]
+    conf = {**entry.data, **entry.options}
+    for energy, meter_key in (("electricity", CONF_ELEC_METER), ("gas", CONF_GAS_METER)):
+        if energy in coordinator.products and conf.get(meter_key):
+            entities.append(MonthlyConsumptionCostSensor(coordinator, entry, energy, MONTH_COST, conf[meter_key]))
+    async_add_entities(entities)
 
 
 class EnergieprijzenSensor(CoordinatorEntity[EnergieprijzenCoordinator], SensorEntity):
@@ -194,4 +221,117 @@ class EnergieprijzenSensor(CoordinatorEntity[EnergieprijzenCoordinator], SensorE
             attrs["markt_aantal_producten"] = stats["aantal"]
         fetched = self.coordinator.last_fetched
         attrs["laatst_opgehaald"] = fetched.isoformat() if fetched else None
+        return attrs
+
+
+class MonthlyConsumptionCostSensor(EnergieprijzenSensor, RestoreEntity):
+    """Kost van het verbruik in de lopende maand, uit een totaalteller (bv. HomeWizard P1).
+
+    Bij elke wijziging van de teller wordt het verschil vermenigvuldigd met de prijs per kWh
+    (incl. netkosten, heffingen en btw) van dat ogenblik. Zo blijft een maandelijkse
+    prijswijziging correct. De vaste kosten staan apart in de attributen.
+    """
+
+    def __init__(self, coordinator, entry, energy, description, source: str) -> None:
+        super().__init__(coordinator, entry, energy, description)
+        self._source = source
+        self._cost = 0.0
+        self._month: str | None = None
+        self._last_reading: float | None = None
+        self._attr_last_reset = None
+
+    # --- bewaren over herstarten ------------------------------------------------
+
+    @property
+    def extra_restore_state_data(self) -> ExtraStoredData:
+        return RestoredExtraData(
+            {"cost": self._cost, "month": self._month, "last_reading": self._last_reading}
+        )
+
+    async def async_added_to_hass(self) -> None:
+        await super().async_added_to_hass()
+        if (extra := await self.async_get_last_extra_data()) is not None:
+            raw = extra.as_dict()
+            try:
+                self._cost = float(raw.get("cost") or 0.0)
+                self._month = raw.get("month")
+                last = raw.get("last_reading")
+                self._last_reading = float(last) if last is not None else None
+            except (TypeError, ValueError):
+                self._cost, self._month, self._last_reading = 0.0, None, None
+        self._roll_month()
+        self.async_on_remove(
+            async_track_state_change_event(self.hass, [self._source], self._source_changed)
+        )
+        self._process(self.hass.states.get(self._source))
+
+    # --- berekening -------------------------------------------------------------
+
+    def _roll_month(self) -> None:
+        now = dt_util.now(BRUSSELS)
+        month = now.strftime("%Y-%m")
+        if self._month != month:
+            self._month = month
+            self._cost = 0.0
+        self._attr_last_reset = now.replace(day=1, hour=0, minute=0, second=0, microsecond=0)
+
+    def _kwh_factor(self, unit: str | None) -> float | None:
+        if unit in ("kWh", None):
+            return 1.0
+        if unit == "Wh":
+            return 0.001
+        if unit == "MWh":
+            return 1000.0
+        if unit == "m³":
+            conf = {**self._entry.data, **self._entry.options}
+            return float(conf.get(CONF_GAS_KWH_PER_M3, DEFAULT_GAS_KWH_PER_M3))
+        return None
+
+    @callback
+    def _source_changed(self, event: Event[EventStateChangedData]) -> None:
+        self._process(event.data["new_state"])
+        self.async_write_ha_state()
+
+    def _process(self, state) -> None:
+        self._roll_month()
+        if state is None:
+            return
+        try:
+            reading = float(state.state)
+        except (TypeError, ValueError):
+            return  # unavailable/unknown: wachten op een geldige stand
+        factor = self._kwh_factor(state.attributes.get("unit_of_measurement"))
+        if factor is None:
+            return
+        if self._last_reading is None or reading < self._last_reading:
+            self._last_reading = reading  # eerste stand of tellerreset: geen verbruik boeken
+            return
+        delta = (reading - self._last_reading) * factor
+        if delta == 0:
+            return
+        res = self._costs()
+        if res is None:
+            return  # geen geldige prijs: verschil blijft staan tot er wel een prijs is
+        self._cost += delta * res[1].price_per_kwh
+        self._last_reading = reading
+
+    # --- toestand ---------------------------------------------------------------
+
+    @property
+    def native_value(self) -> float | None:
+        self._roll_month()
+        return round(self._cost, 2)
+
+    @property
+    def available(self) -> bool:
+        return True  # toont het bedrag tot nu; de prijs hoeft niet op elk ogenblik beschikbaar te zijn
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        attrs: dict[str, Any] = {"bron": self._source, "maand": self._month}
+        if (res := self._costs()) is not None:
+            costs = res[1]
+            fixed_month = round(costs.monthly_cost - costs.price_per_kwh * costs.annual_kwh / 12, 2)
+            attrs["vaste_kosten_per_maand"] = fixed_month
+            attrs["totaal_incl_vaste_kosten"] = round(self._cost + fixed_month, 2)
         return attrs

@@ -18,6 +18,7 @@ from homeassistant.util import dt as dt_util
 from .const import (
     BRUSSELS,
     CONF_ELEC_KWH,
+    CONF_ELEC_METER,
     CONF_ELEC_LEVIES,
     CONF_ELEC_NET_FIXED,
     CONF_ELEC_NET_VAR,
@@ -26,6 +27,8 @@ from .const import (
     CONF_ELEC_START,
     CONF_ELEC_VAT,
     CONF_GAS_KWH,
+    CONF_GAS_KWH_PER_M3,
+    CONF_GAS_METER,
     CONF_GAS_LEVIES,
     CONF_GAS_NET_FIXED,
     CONF_GAS_NET_VAR,
@@ -38,6 +41,7 @@ from .const import (
     DEFAULT_ELEC_KWH,
     DEFAULT_ELEC_VAT,
     DEFAULT_GAS_KWH,
+    DEFAULT_GAS_KWH_PER_M3,
     DEFAULT_GAS_VAT,
     DEFAULT_REGION,
     DEFAULT_SEGMENT,
@@ -61,6 +65,7 @@ FIELD_META: dict[str, tuple[float, str]] = {
     CONF_ELEC_NET_FIXED: (0.0, "EUR/jaar"),
     CONF_ELEC_VAT: (DEFAULT_ELEC_VAT, "%"),
     CONF_GAS_KWH: (DEFAULT_GAS_KWH, "kWh/jaar"),
+    CONF_GAS_KWH_PER_M3: (DEFAULT_GAS_KWH_PER_M3, "kWh/m³"),
     CONF_GAS_NET_VAR: (0.0, "EUR/kWh"),
     CONF_GAS_LEVIES: (0.0, "EUR/kWh"),
     CONF_GAS_NET_FIXED: (0.0, "EUR/jaar"),
@@ -78,6 +83,23 @@ def number_schema(fields: tuple[str, ...], current: dict[str, Any]) -> vol.Schem
             )
         )
     return vol.Schema(schema)
+
+
+def meter_fields(data: dict[str, Any], current: dict[str, Any]) -> dict[Any, Any]:
+    """Optionele totaalteller per energiesoort (bv. HomeWizard P1) voor de maandkost."""
+    out: dict[Any, Any] = {}
+    for product_key, meter_key in ((CONF_ELEC_PRODUCT, CONF_ELEC_METER), (CONF_GAS_PRODUCT, CONF_GAS_METER)):
+        if _has(data, product_key):
+            suggested = current.get(meter_key)
+            key = vol.Optional(meter_key, description={"suggested_value": suggested} if suggested else None)
+            out[key] = selector.EntitySelector(selector.EntitySelectorConfig(domain="sensor"))
+    if _has(data, CONF_GAS_PRODUCT):
+        out[vol.Required(CONF_GAS_KWH_PER_M3, default=current.get(CONF_GAS_KWH_PER_M3, DEFAULT_GAS_KWH_PER_M3))] = (
+            selector.NumberSelector(
+                selector.NumberSelectorConfig(min=1, max=20, step="any", mode=selector.NumberSelectorMode.BOX, unit_of_measurement="kWh/m³")
+            )
+        )
+    return out
 
 
 def _has(data: dict[str, Any], product_key: str) -> bool:
@@ -225,7 +247,7 @@ class EnergieprijzenConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             return await self.async_step_pricing()
         schema = number_schema(_consumption_fields(self._data), {})
         # Een vast contract houdt de prijs van de maand waarin het inging.
-        extra: dict[Any, Any] = {}
+        extra: dict[Any, Any] = meter_fields(self._data, {})
         for product_key, start_key in ((CONF_ELEC_PRODUCT, CONF_ELEC_START), (CONF_GAS_PRODUCT, CONF_GAS_START)):
             if _has(self._data, product_key) and self._data[product_key] in self._fixed:
                 extra[vol.Required(start_key)] = selector.DateSelector()
@@ -263,7 +285,7 @@ class EnergieprijzenOptionsFlow(config_entries.OptionsFlow):
         if _has(entry.data, CONF_GAS_PRODUCT):
             fields += (CONF_GAS_KWH,) + GAS_TAX_FIELDS
         schema = number_schema(fields, current)
-        extra: dict[Any, Any] = {}
+        extra: dict[Any, Any] = meter_fields(entry.data, current)
         for start_key in (CONF_ELEC_START, CONF_GAS_START):
             if start_key in entry.data:
                 extra[vol.Required(start_key, default=current[start_key])] = selector.DateSelector()

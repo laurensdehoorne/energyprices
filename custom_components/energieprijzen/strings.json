@@ -46,7 +46,10 @@
           "elektriciteit_maandpiek_kw": "Electricity: average monthly peak (on your bill, capacity tariff)",
           "gas_kwh_per_jaar": "Gas: annual consumption",
           "elektriciteit_ingangsdatum": "Elektriciteit: ingangsdatum van je vaste contract",
-          "gas_ingangsdatum": "Gas: ingangsdatum van je vaste contract"
+          "gas_ingangsdatum": "Gas: ingangsdatum van je vaste contract",
+          "elektriciteit_meter": "Elektriciteit: totaalteller voor de maandkost (optioneel, bv. HomeWizard Energy import)",
+          "gas_meter": "Gas: totaalteller voor de maandkost (optioneel, bv. HomeWizard Gas)",
+          "gas_kwh_per_m3": "Gas: kWh per m³ (omrekeningsfactor van je factuur)"
         }
       }
     },
@@ -77,7 +80,10 @@
           "gas_net_vast": "Gas: fixed network cost per year",
           "gas_btw": "Gas: VAT",
           "elektriciteit_ingangsdatum": "Elektriciteit: ingangsdatum van je vaste contract",
-          "gas_ingangsdatum": "Gas: ingangsdatum van je vaste contract"
+          "gas_ingangsdatum": "Gas: ingangsdatum van je vaste contract",
+          "elektriciteit_meter": "Elektriciteit: totaalteller voor de maandkost (optioneel, bv. HomeWizard Energy import)",
+          "gas_meter": "Gas: totaalteller voor de maandkost (optioneel, bv. HomeWizard Gas)",
+          "gas_kwh_per_m3": "Gas: kWh per m³ (omrekeningsfactor van je factuur)"
         }
       }
     }
@@ -104,6 +110,9 @@
       },
       "maandkost": {
         "name": "Estimated monthly cost"
+      },
+      "verbruikskost_maand": {
+        "name": "Kost verbruik deze maand"
       }
     }
   }
