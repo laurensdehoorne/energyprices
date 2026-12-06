@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import calendar
+import logging
 from dataclasses import dataclass
 from typing import Any
 
@@ -33,6 +34,8 @@ from datetime import date
 
 from .cregscan import CregScanError, Offer, market_stats, pick_offer
 from .pricing import Costs, compute, settings_for
+
+_LOGGER = logging.getLogger(__name__)
 
 PARALLEL_UPDATES = 0
 
@@ -241,6 +244,7 @@ class MonthlyConsumptionCostSensor(EnergieprijzenSensor, RestoreEntity):
         self._cost = 0.0
         self._month: str | None = None
         self._last_reading: float | None = None
+        self._backfilled = False
         self._attr_last_reset = None
 
     # --- bewaren over herstarten ------------------------------------------------
@@ -248,7 +252,12 @@ class MonthlyConsumptionCostSensor(EnergieprijzenSensor, RestoreEntity):
     @property
     def extra_restore_state_data(self) -> ExtraStoredData:
         return RestoredExtraData(
-            {"cost": self._cost, "month": self._month, "last_reading": self._last_reading}
+            {
+                "cost": self._cost,
+                "month": self._month,
+                "last_reading": self._last_reading,
+                "backfilled": self._backfilled,
+            }
         )
 
     async def async_added_to_hass(self) -> None:
@@ -259,27 +268,27 @@ class MonthlyConsumptionCostSensor(EnergieprijzenSensor, RestoreEntity):
             try:
                 self._cost = float(raw.get("cost") or 0.0)
                 self._month = raw.get("month")
+                self._backfilled = bool(raw.get("backfilled"))
                 last = raw.get("last_reading")
                 self._last_reading = float(last) if last is not None else None
             except (TypeError, ValueError):
                 self._cost, self._month, self._last_reading = 0.0, None, None
-        restored = extra is not None
         self._roll_month()
-        if not restored or self._cost == 0.0:
-            await self._backfill_month_start()
+        if not self._backfilled:  # eenmalig: verbruik sinds de 1e van de maand terughalen
+            self._backfilled = await self._backfill_month_start()
         self.async_on_remove(
             async_track_state_change_event(self.hass, [self._source], self._source_changed)
         )
         self._process(self.hass.states.get(self._source))
 
-    async def _backfill_month_start(self) -> None:
+    async def _backfill_month_start(self) -> bool:
         """Eerste keer: het verbruik sinds de 1e van de maand uit de recorder halen.
 
         Wordt gewaardeerd tegen de prijs van nu (die binnen een maand zelden verandert).
         Lukt het niet (geen recorder, geen historiek), dan start de teller gewoon nu.
         """
         if "recorder" not in self.hass.config.components:
-            return
+            return False
         try:
             from homeassistant.components.recorder import get_instance, history
 
@@ -292,17 +301,19 @@ class MonthlyConsumptionCostSensor(EnergieprijzenSensor, RestoreEntity):
             current = self.hass.states.get(self._source)
             first = next((st for st in states if st.state not in ("unknown", "unavailable")), None)
             if first is None or current is None:
-                return
+                return False
             factor = self._kwh_factor(current.attributes.get("unit_of_measurement"))
             res = self._costs()
             if factor is None or res is None:
-                return
+                return False
             delta = float(current.state) - float(first.state)
             if delta > 0:
                 self._cost = delta * factor * res[1].price_per_kwh
                 self._last_reading = float(current.state)  # niet nog eens boeken
-        except Exception:  # noqa: BLE001 - nooit de sensor laten falen om een terugblik
-            return
+            return True
+        except Exception as err:  # noqa: BLE001 - nooit de sensor laten falen om een terugblik
+            _LOGGER.warning("Terugblik op het verbruik sinds begin van de maand mislukt: %s", err)
+            return False
 
     # --- berekening -------------------------------------------------------------
 
