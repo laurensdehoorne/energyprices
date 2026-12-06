@@ -144,3 +144,19 @@ def test_queries_filteren_op_de_juiste_velden():
     must = h["body"]["query"]["bool"]["must"]
     assert {"term": {"provider.keyword": "ECOPOWER"}} in must
     assert {"term": {"product_nl.keyword": "X"}} in must
+
+
+def test_pick_offer_vast_contract_houdt_prijs_van_ingangsmaand():
+    from datetime import date
+
+    from ep.cregscan import Offer, pick_offer
+
+    def offer(m, cost):
+        return Offer("gas_resid", "P", "GAS VAST", 1000 + m, "VAST", date(2026, m, 1), date(2026, m, 1), cost, 33.02)
+
+    series = [offer(3, 769.0), offer(5, 1021.0), offer(11, 1719.0)]
+    assert pick_offer(series, None).year_cost == 1719.0
+    assert pick_offer(series, date(2026, 5, 17)).year_cost == 1021.0
+    assert pick_offer(series, date(2026, 4, 2)).year_cost == 769.0  # geen april: laatste maand ervoor
+    assert pick_offer(series, date(2026, 1, 1)) is None
+    assert pick_offer([], None) is None

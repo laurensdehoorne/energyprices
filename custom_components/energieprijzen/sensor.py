@@ -11,9 +11,11 @@ from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
 from . import EnergieprijzenConfigEntry
-from .const import DOMAIN, SOURCE_URL
+from .const import CONF_ELEC_START, CONF_GAS_START, DOMAIN, SOURCE_URL
 from .coordinator import EnergieprijzenCoordinator, EnergyData
-from .cregscan import CregScanError, market_stats
+from datetime import date
+
+from .cregscan import CregScanError, Offer, market_stats, pick_offer
 from .pricing import Costs, compute, settings_for
 
 PARALLEL_UPDATES = 0
@@ -84,6 +86,20 @@ class EnergieprijzenSensor(CoordinatorEntity[EnergieprijzenCoordinator], SensorE
 
     # --- berekening ------------------------------------------------------------
 
+    def _start(self) -> date | None:
+        conf = {**self._entry.data, **self._entry.options}
+        raw = conf.get(CONF_ELEC_START if self._energy == "electricity" else CONF_GAS_START)
+        try:
+            return date.fromisoformat(raw) if raw else None
+        except ValueError:
+            return None
+
+    def _offer(self, ed: EnergyData) -> Offer | None:
+        """Vast contract: de prijs van de ingangsmaand; anders de laatste maand."""
+        if ed.series[-1].type == "VAST" and (start := self._start()):
+            return pick_offer(ed.series, start)
+        return ed.series[-1]
+
     def _energy_data(self) -> EnergyData | None:
         if not self.coordinator.last_update_success or not self.coordinator.data:
             return None
@@ -92,7 +108,10 @@ class EnergieprijzenSensor(CoordinatorEntity[EnergieprijzenCoordinator], SensorE
             return None
         # Het product moet in de laatste maand van CREG Scan voorkomen; anders is
         # het stopgezet en tonen we liever niets dan een verouderd getal.
-        if ed.series[-1].month != self.coordinator.data.current_month:
+        offer = self._offer(ed)
+        if offer is None:
+            return None
+        if offer.type != "VAST" and offer.month != self.coordinator.data.current_month:
             return None
         return ed
 
@@ -102,7 +121,7 @@ class EnergieprijzenSensor(CoordinatorEntity[EnergieprijzenCoordinator], SensorE
             return None
         conf = {**self._entry.data, **self._entry.options}
         annual_kwh, taxes = settings_for(self._energy, conf)
-        latest = ed.series[-1]
+        latest = self._offer(ed)
         try:
             return ed, compute(latest.energy_rate, latest.fixed_charge, annual_kwh, taxes)
         except (CregScanError, ValueError):
@@ -123,7 +142,7 @@ class EnergieprijzenSensor(CoordinatorEntity[EnergieprijzenCoordinator], SensorE
         if res is None:
             return None
         ed, costs = res
-        latest = ed.series[-1]
+        latest = self._offer(ed)
         conf = {**self._entry.data, **self._entry.options}
         annual_kwh, taxes = settings_for(self._energy, conf)
         history = []
@@ -153,7 +172,9 @@ class EnergieprijzenSensor(CoordinatorEntity[EnergieprijzenCoordinator], SensorE
             "geschiedenis": history,
             "bron_url": SOURCE_URL,
         }
-        if len(ed.series) > 1:
+        if latest.type == "VAST":
+            attrs["ingangsdatum"] = self._start().isoformat() if self._start() else None
+        elif len(ed.series) > 1:
             prev = ed.series[-2]
             try:
                 prev_rate = prev.energy_rate

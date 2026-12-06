@@ -182,6 +182,21 @@ def monthly_series(offers: list[Offer]) -> list[Offer]:
     return [best[m] for m in sorted(best)]
 
 
+def pick_offer(series: list[Offer], start: date | None) -> Offer | None:
+    """Het aanbod waarop een contract rekent.
+
+    Zonder ingangsdatum (variabel/dynamisch) is dat de laatste maand. Een vast contract
+    houdt de prijs van de maand waarin het inging: de recentste maand <= die maand.
+    """
+    if not series:
+        return None
+    if start is None:
+        return series[-1]
+    month = start.replace(day=1)
+    earlier = [o for o in series if o.month <= month]
+    return earlier[-1] if earlier else None
+
+
 def market_stats(market: list[Offer], product_type: str | None = None) -> dict:
     """Goedkoopste en mediane energieprijs (EUR/kWh) van het aanbod."""
     rates = sorted(

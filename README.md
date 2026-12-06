@@ -19,6 +19,7 @@ Die staan niet in CREG Scan. Bij het instellen vraag je naar je **postcode** en 
 | Vaste netkosten per jaar | databeheer + **capaciteitstarief × je gemiddelde maandpiek (kW)**, zelfde bron. Standaard 2,5 kW; vul de maandpiek van je afrekening in. Voor gas: vaste term van je verbruiksklasse + databeheer |
 | Variabele netkosten gas | distributie van je klasse + transportkosten (0,156 c/kWh, controle: tariefkaart Energie.be mei 2026) |
 | Heffingen per kWh | federale bijzondere accijns **op de datum van vandaag** (geen verbruiksschijven voor elektriciteit; voor gas twee schijven rond 12 MWh), groenestroom- en WKK-bijdrage |
+| Vast contract | kies je een vast product, dan geef je de **ingangsdatum** in: de energieprijs blijft die van de ingangsmaand (CREG Scan bewaart elke maand de prijs van het product). Voor variabele en dynamische producten volgt de prijs de laatste maand |
 | Btw | 6 % elektriciteit en gas (bevestigd op een gasfactuur) |
 
 - **Netbeheerder per postcode:** [Fluvius open data](https://fluvius.opendatasoft.com/api/v2/catalog/datasets/1_23-dnb-per-gemeente-en-per-sector/exports/json). Ondersteund: de acht Fluvius-netten in Vlaanderen. Postcodes in Brussel en Wallonië worden geweigerd als je Vlaanderen kiest; kies je daar een ander gewest, dan vul je de bedragen zelf in. Gas in Baarle-Hertog (Enexis) heeft geen voorstel.

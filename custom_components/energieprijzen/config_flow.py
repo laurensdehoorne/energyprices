@@ -23,12 +23,14 @@ from .const import (
     CONF_ELEC_NET_VAR,
     CONF_ELEC_PEAK,
     CONF_ELEC_PRODUCT,
+    CONF_ELEC_START,
     CONF_ELEC_VAT,
     CONF_GAS_KWH,
     CONF_GAS_LEVIES,
     CONF_GAS_NET_FIXED,
     CONF_GAS_NET_VAR,
     CONF_GAS_PRODUCT,
+    CONF_GAS_START,
     CONF_GAS_VAT,
     CONF_POSTCODE,
     CONF_REGION,
@@ -134,6 +136,7 @@ class EnergieprijzenConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
 
     def __init__(self) -> None:
         self._data: dict[str, Any] = {}
+        self._fixed: set[str] = set()  # product-sleutels met type VAST
 
     @staticmethod
     @callback
@@ -147,8 +150,8 @@ class EnergieprijzenConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         offers = await client.market(category, REGIONS[self._data[CONF_REGION]], month)
         seen: dict[str, str] = {}
         for o in offers:
-            if o.type == "VAST":  # vaste contracten hebben geen maandelijks verloop
-                continue
+            if o.type == "VAST":
+                self._fixed.add(o.key)
             seen.setdefault(o.key, f"{o.provider} — {o.product}")
         options = [
             selector.SelectOptionDict(value=key, label=label)
@@ -220,8 +223,14 @@ class EnergieprijzenConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         if user_input is not None:
             self._data.update(user_input)
             return await self.async_step_pricing()
+        schema = number_schema(_consumption_fields(self._data), {})
+        # Een vast contract houdt de prijs van de maand waarin het inging.
+        extra: dict[Any, Any] = {}
+        for product_key, start_key in ((CONF_ELEC_PRODUCT, CONF_ELEC_START), (CONF_GAS_PRODUCT, CONF_GAS_START)):
+            if _has(self._data, product_key) and self._data[product_key] in self._fixed:
+                extra[vol.Required(start_key)] = selector.DateSelector()
         return self.async_show_form(
-            step_id="consumption", data_schema=number_schema(_consumption_fields(self._data), {})
+            step_id="consumption", data_schema=schema.extend(extra) if extra else schema
         )
 
     async def async_step_pricing(self, user_input=None):
@@ -253,4 +262,11 @@ class EnergieprijzenOptionsFlow(config_entries.OptionsFlow):
             fields += (CONF_ELEC_KWH,) + ELEC_TAX_FIELDS
         if _has(entry.data, CONF_GAS_PRODUCT):
             fields += (CONF_GAS_KWH,) + GAS_TAX_FIELDS
-        return self.async_show_form(step_id="init", data_schema=number_schema(fields, current))
+        schema = number_schema(fields, current)
+        extra: dict[Any, Any] = {}
+        for start_key in (CONF_ELEC_START, CONF_GAS_START):
+            if start_key in entry.data:
+                extra[vol.Required(start_key, default=current[start_key])] = selector.DateSelector()
+        return self.async_show_form(
+            step_id="init", data_schema=schema.extend(extra) if extra else schema
+        )

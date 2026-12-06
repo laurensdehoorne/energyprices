@@ -117,3 +117,53 @@ async def test_zonder_product_wordt_afgebroken(hass):
         r = await hass.config_entries.flow.async_configure(r["flow_id"], {"elektriciteit_product": "geen"})
         r = await hass.config_entries.flow.async_configure(r["flow_id"], {"gas_product": "geen"})
         assert r["type"] == FlowResultType.ABORT and r["reason"] == "no_product"
+
+
+GAS_KEY = "ENERGIE.BE|GAS VAST ONLINE (1 jaar, vast)"
+
+
+class FixedGasClient(FakeClient):
+    async def market(self, category, region_code, month):
+        from custom_components.energieprijzen.cregscan import Offer
+
+        return [Offer("gas_resid", "ENERGIE.BE", "GAS VAST ONLINE (1 jaar, vast)", 1, "VAST",
+                      date(2026, 11, 1), date(2026, 11, 1), 1719.0, 33.02)]
+
+    async def history(self, category, region_code, provider, product):
+        from custom_components.energieprijzen.cregscan import Offer
+
+        return [
+            Offer(category, provider, product, i, "VAST", date(2026, m, 1), date(2026, m, 1), cost, 33.02)
+            for i, (m, cost) in enumerate([(3, 769.0), (5, 1021.0), (11, 1719.0)])
+        ]
+
+
+async def test_vast_gascontract_met_ingangsdatum(hass):
+    with patch("custom_components.energieprijzen.config_flow.CregScanClient", FixedGasClient), patch(
+        "custom_components.energieprijzen.coordinator.CregScanClient", FixedGasClient
+    ), patch("custom_components.energieprijzen.config_flow.dt_util.now") as now:
+        now.return_value = __import__("datetime").datetime(2026, 12, 6)
+        r = await _start(hass)
+        r = await hass.config_entries.flow.async_configure(
+            r["flow_id"], {"region": "vlaanderen", "segment": "resid", "postcode": "8500"}
+        )
+        r = await hass.config_entries.flow.async_configure(r["flow_id"], {"elektriciteit_product": "geen"})
+        options = [o["value"] for o in r["data_schema"].schema["gas_product"].config["options"]]
+        assert GAS_KEY in options  # vaste contracten staan nu in de lijst
+        r = await hass.config_entries.flow.async_configure(r["flow_id"], {"gas_product": GAS_KEY})
+        assert r["step_id"] == "consumption"
+        assert "gas_ingangsdatum" in {str(k) for k in r["data_schema"].schema}
+        r = await hass.config_entries.flow.async_configure(
+            r["flow_id"], {"gas_kwh_per_jaar": 17000, "gas_ingangsdatum": "2026-05-12"}
+        )
+        defaults = {str(k): k.default() for k in r["data_schema"].schema}
+        r = await hass.config_entries.flow.async_configure(r["flow_id"], defaults)
+        assert r["type"] == FlowResultType.CREATE_ENTRY
+        await hass.async_block_till_done()
+
+        reg = er.async_get(hass)
+        ids = {e.unique_id: e.entity_id for e in reg.entities.values() if e.platform == DOMAIN}
+        prijs = hass.states.get(ids["vlaanderen_resid_gas_prijs"])
+        # prijs van mei 2026: (1021 - 33,02) / 17000 = 0,05812 EUR/kWh, niet die van november
+        assert prijs.attributes["energieprijs_excl_btw"] == pytest.approx(0.05812, abs=1e-5)
+        assert prijs.attributes["ingangsdatum"] == "2026-05-12"

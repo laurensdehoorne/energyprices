@@ -12,14 +12,14 @@
       },
       "electricity": {
         "title": "Electricity",
-        "description": "Pick the contract to track, or '—' to skip electricity. Only variable and dynamic products offered today are listed.",
+        "description": "Pick the contract to track, or '—' to skip electricity. For a fixed contract you enter the start date next: the price stays that of the start month.",
         "data": {
           "elektriciteit_product": "Contract"
         }
       },
       "gas": {
         "title": "Natural gas",
-        "description": "Pick the contract to track, or '—' to skip gas.",
+        "description": "Pick the contract to track, or '—' to skip gas. For a fixed contract you enter the start date next: the price stays that of the start month.",
         "data": {
           "gas_product": "Contract"
         }
@@ -44,7 +44,9 @@
         "data": {
           "elektriciteit_kwh_per_jaar": "Electricity: annual consumption",
           "elektriciteit_maandpiek_kw": "Electricity: average monthly peak (on your bill, capacity tariff)",
-          "gas_kwh_per_jaar": "Gas: annual consumption"
+          "gas_kwh_per_jaar": "Gas: annual consumption",
+          "elektriciteit_ingangsdatum": "Electricity: start date of your fixed contract",
+          "gas_ingangsdatum": "Gas: start date of your fixed contract"
         }
       }
     },
@@ -73,7 +75,9 @@
           "gas_net_variabel": "Gas: network cost per kWh",
           "gas_heffingen": "Gas: levies and taxes per kWh",
           "gas_net_vast": "Gas: fixed network cost per year",
-          "gas_btw": "Gas: VAT"
+          "gas_btw": "Gas: VAT",
+          "elektriciteit_ingangsdatum": "Electricity: start date of your fixed contract",
+          "gas_ingangsdatum": "Gas: start date of your fixed contract"
         }
       }
     }
