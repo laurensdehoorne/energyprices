@@ -115,6 +115,9 @@
       "maandkost": {
         "name": "Estimated monthly cost"
       },
+      "jaarafrekening": {
+        "name": "Expected annual settlement"
+      },
       "verbruikskost_maand": {
         "name": "Kost verbruik deze maand"
       }

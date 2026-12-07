@@ -3,6 +3,7 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 from dataclasses import dataclass
+from datetime import date
 from typing import Any
 
 from .const import (
@@ -92,4 +93,98 @@ def settings_for(energy: str, conf: Mapping[str, Any]) -> tuple[float, Taxes]:
             network_fixed=float(conf.get(CONF_GAS_NET_FIXED, 0)),
             vat_percent=float(conf.get(CONF_GAS_VAT, DEFAULT_GAS_VAT)),
         ),
+    )
+
+
+@dataclass(frozen=True)
+class Settlement:
+    """Stand van het contractjaar: kost, betaalde voorschotten en verwachte jaarafrekening."""
+
+    period_start: date
+    period_end: date  # laatste dag van het contractjaar
+    months_elapsed: int  # maanden met voorschot tot nu (huidige maand inbegrepen)
+    cost_to_date: float  # verbruik + vaste kosten tot nu, incl. btw
+    advances_paid: float  # voorschotten tot nu
+    balance_to_date: float  # kost - voorschotten tot nu (positief = tekort)
+    projected_cost: float  # verwachte kost voor het hele contractjaar
+    advances_year: float  # voorschotten voor het hele contractjaar
+    settlement: float  # verwachte jaarafrekening: positief = bij te betalen, negatief = terug te krijgen
+    measured_months: int  # maanden waarvoor het verbruik echt gemeten is
+
+
+def contract_year_start(today: date, start: date | None) -> date:
+    """Begin van het lopende contractjaar: laatste verjaardag van de ingangsdatum, anders 1 januari."""
+    if start is None:
+        return date(today.year, 1, 1)
+    if start > today:
+        return start
+    year = today.year
+    while True:
+        try:
+            anniv = start.replace(year=year)
+        except ValueError:  # 29 februari
+            anniv = date(year, 3, 1)
+        if anniv <= today:
+            return anniv
+        year -= 1
+
+
+def _add_months(d: date, n: int) -> date:
+    m = d.month - 1 + n
+    return date(d.year + m // 12, m % 12 + 1, 1)
+
+
+def settle(
+    today: date,
+    start: date | None,
+    monthly: Mapping[str, float],
+    costs: Costs,
+    advance: float,
+    current_month_fraction_left: float = 0.0,
+) -> Settlement:
+    """Schat de jaarafrekening.
+
+    `monthly` is het gemeten verbruik per maand ("YYYY-MM", EUR incl. btw). Maanden zonder
+    meting (voor de installatie, of nog te komen) worden geschat met jaarverbruik ÷ 12.
+    Vaste kosten lopen gelijkmatig over 12 maanden. Voorschotten: één per maand, vanaf de
+    maand van de ingangsdatum, dus de huidige maand telt al mee.
+    """
+    begin = contract_year_start(today, start)
+    first = date(begin.year, begin.month, 1)
+    estimate = costs.price_per_kwh * costs.annual_kwh / 12
+    fixed_month = costs.annual_cost / 12 - estimate
+    cur = date(today.year, today.month, 1)
+    months = [_add_months(first, i) for i in range(12)]
+    elapsed = sum(1 for m in months if m <= cur)
+    to_date = projected = 0.0
+    measured = 0
+    for m in months:
+        key = m.strftime("%Y-%m")
+        actual = monthly.get(key)
+        if m == cur:
+            part = (actual or 0.0) + estimate * current_month_fraction_left
+        elif actual is not None:
+            part = actual
+        else:
+            part = estimate
+        if actual is not None:
+            measured += 1
+        projected += part + fixed_month
+        if m < cur:
+            to_date += (actual if actual is not None else estimate) + fixed_month
+        elif m == cur:
+            to_date += (actual or 0.0) + fixed_month * (1 - current_month_fraction_left)
+    paid = advance * elapsed
+    end = _add_months(first, 12)
+    return Settlement(
+        period_start=begin,
+        period_end=date.fromordinal(end.toordinal() - 1),
+        months_elapsed=elapsed,
+        cost_to_date=round(to_date, 2),
+        advances_paid=round(paid, 2),
+        balance_to_date=round(to_date - paid, 2),
+        projected_cost=round(projected, 2),
+        advances_year=round(advance * 12, 2),
+        settlement=round(projected - advance * 12, 2),
+        measured_months=measured,
     )

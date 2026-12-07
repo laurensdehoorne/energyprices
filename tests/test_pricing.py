@@ -51,3 +51,22 @@ def test_settings_lezen_ingevulde_waarden():
     )
     assert kwh == 12000
     assert taxes == Taxes(0.021, 0.003, 80, 21)
+
+
+def test_jaarafrekening():
+    from datetime import date
+
+    from ep.pricing import Taxes, compute, contract_year_start, settle
+
+    c = compute(0.10, 60.0, 3500, Taxes(0.10, 0.05, 100.0, 6.0))
+    est = c.price_per_kwh * 3500 / 12
+    # niets gemeten: schatting = jaarkost, afrekening = jaarkost - 12 voorschotten
+    st = settle(date(2026, 6, 15), date(2026, 1, 1), {}, c, 100.0, 0.0)
+    assert st.months_elapsed == 6 and st.advances_paid == 600.0 and st.advances_year == 1200.0
+    assert abs(st.projected_cost - c.annual_cost) < 0.05 and abs(st.settlement - (c.annual_cost - 1200)) < 0.05
+    # gemeten maand die duurder uitvalt, verschuift de afrekening mee
+    st2 = settle(date(2026, 6, 15), date(2026, 1, 1), {"2026-03": est + 50}, c, 100.0, 0.0)
+    assert abs(st2.settlement - st.settlement - 50) < 0.05 and st2.measured_months == 1
+    # contractjaar loopt van verjaardag tot verjaardag
+    assert contract_year_start(date(2026, 12, 7), date(2025, 3, 10)) == date(2026, 3, 10)
+    assert contract_year_start(date(2026, 12, 7), None) == date(2026, 1, 1)
