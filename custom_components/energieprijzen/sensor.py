@@ -33,7 +33,7 @@ from .coordinator import EnergieprijzenCoordinator, EnergyData
 from datetime import date
 
 from .cregscan import CregScanError, Offer, market_stats, pick_offer
-from .pricing import Costs, compute, settings_for
+from .pricing import Costs, compute, settings_for, settle
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -72,6 +72,14 @@ MONTH_COST = PriceDescription(
     suggested_display_precision=2,
 )
 
+YEAR_SETTLEMENT = PriceDescription(
+    key="jaarafrekening",
+    translation_key="jaarafrekening",
+    value="monthly_cost",  # niet gebruikt: de toestand komt uit de meter
+    native_unit_of_measurement="EUR",
+    suggested_display_precision=2,
+)
+
 ICONS = {"electricity": "mdi:flash", "gas": "mdi:fire"}
 
 
@@ -88,6 +96,7 @@ async def async_setup_entry(
     for energy, meter_key in (("electricity", CONF_ELEC_METER), ("gas", CONF_GAS_METER)):
         if energy in coordinator.products and conf.get(meter_key):
             entities.append(MonthlyConsumptionCostSensor(coordinator, entry, energy, MONTH_COST, conf[meter_key]))
+            entities.append(YearSettlementSensor(coordinator, entry, energy, YEAR_SETTLEMENT, conf[meter_key]))
     async_add_entities(entities)
 
 
@@ -245,6 +254,7 @@ class MonthlyConsumptionCostSensor(EnergieprijzenSensor, RestoreEntity):
         self._month: str | None = None
         self._last_reading: float | None = None
         self._backfilled = False
+        self._months: dict[str, float] = {}  # verbruikskost per afgesloten maand ("YYYY-MM")
         self._attr_last_reset = None
 
     # --- bewaren over herstarten ------------------------------------------------
@@ -257,6 +267,7 @@ class MonthlyConsumptionCostSensor(EnergieprijzenSensor, RestoreEntity):
                 "month": self._month,
                 "last_reading": self._last_reading,
                 "backfilled": self._backfilled,
+                "months": self._months,
             }
         )
 
@@ -269,6 +280,7 @@ class MonthlyConsumptionCostSensor(EnergieprijzenSensor, RestoreEntity):
                 self._cost = float(raw.get("cost") or 0.0)
                 self._month = raw.get("month")
                 self._backfilled = bool(raw.get("backfilled"))
+                self._months = {str(k): float(v) for k, v in (raw.get("months") or {}).items()}
                 last = raw.get("last_reading")
                 self._last_reading = float(last) if last is not None else None
             except (TypeError, ValueError):
@@ -321,6 +333,8 @@ class MonthlyConsumptionCostSensor(EnergieprijzenSensor, RestoreEntity):
         now = dt_util.now(BRUSSELS)
         month = now.strftime("%Y-%m")
         if self._month != month:
+            if self._month:
+                self._months[self._month] = round(self._cost, 4)  # afgesloten maand bewaren
             self._month = month
             self._cost = 0.0
         self._attr_last_reset = now.replace(day=1, hour=0, minute=0, second=0, microsecond=0)
@@ -399,3 +413,53 @@ class MonthlyConsumptionCostSensor(EnergieprijzenSensor, RestoreEntity):
                 attrs["voorschot_per_maand"] = advance
                 attrs["verschil_met_voorschot_tot_nu"] = round(advance - (self._cost + fixed_so_far), 2)
         return attrs
+
+
+class YearSettlementSensor(MonthlyConsumptionCostSensor):
+    """Verwachte jaarafrekening: geschatte jaarkost min de voorschotten van het contractjaar.
+
+    Positief = bij te betalen, negatief = terug te krijgen. Het gemeten verbruik per maand
+    komt uit dezelfde totaalteller als «Kost verbruik deze maand»; maanden zonder meting en
+    de maanden die nog moeten komen, worden geschat met jaarverbruik ÷ 12.
+    """
+
+    def _advance(self) -> float:
+        conf = {**self._entry.data, **self._entry.options}
+        return float(conf.get(CONF_ELEC_ADVANCE if self._energy == "electricity" else CONF_GAS_ADVANCE) or 0)
+
+    def _settlement(self):
+        res = self._costs()
+        if res is None or self._advance() <= 0:
+            return None
+        self._roll_month()
+        now = dt_util.now(BRUSSELS)
+        days = calendar.monthrange(now.year, now.month)[1]
+        monthly = {**self._months, self._month: self._cost}
+        return settle(now.date(), self._start(), monthly, res[1], self._advance(), (days - now.day) / days)
+
+    @property
+    def native_value(self) -> float | None:
+        st = self._settlement()
+        return st.settlement if st else None
+
+    @property
+    def available(self) -> bool:
+        return self._settlement() is not None
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any] | None:
+        st = self._settlement()
+        if st is None:
+            return None
+        return {
+            "bron": self._source,
+            "contractjaar_start": st.period_start.isoformat(),
+            "contractjaar_einde": st.period_end.isoformat(),
+            "voorschot_per_maand": self._advance(),
+            "voorschotten_betaald_tot_nu": st.advances_paid,
+            "voorschotten_contractjaar": st.advances_year,
+            "kost_tot_nu_incl_vaste_kosten": st.cost_to_date,
+            "saldo_tot_nu": st.balance_to_date,
+            "verwachte_jaarkost": st.projected_cost,
+            "maanden_gemeten": st.measured_months,
+        }

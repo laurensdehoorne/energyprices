@@ -115,6 +115,9 @@
       "maandkost": {
         "name": "Geschatte maandkost"
       },
+      "jaarafrekening": {
+        "name": "Verwachte jaarafrekening"
+      },
       "verbruikskost_maand": {
         "name": "Kost verbruik deze maand"
       }
