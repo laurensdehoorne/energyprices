@@ -423,6 +423,11 @@ class YearSettlementSensor(MonthlyConsumptionCostSensor):
     de maanden die nog moeten komen, worden geschat met jaarverbruik ÷ 12.
     """
 
+    @property
+    def last_reset(self) -> None:
+        # geen state_class, dus geen last_reset (HA weigert die combinatie)
+        return None
+
     def _advance(self) -> float:
         conf = {**self._entry.data, **self._entry.options}
         return float(conf.get(CONF_ELEC_ADVANCE if self._energy == "electricity" else CONF_GAS_ADVANCE) or 0)
