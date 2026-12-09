@@ -136,6 +136,23 @@ def _add_months(d: date, n: int) -> date:
     return date(d.year + m // 12, m % 12 + 1, 1)
 
 
+MAX_MONTH_SHARE = 0.5  # een maand kan niet meer dan de helft van het jaarverbruik zijn
+
+
+def plausible_months(
+    history: Mapping[str, float], annual_kwh: float
+) -> tuple[dict[str, float], list[str]]:
+    """Scheid geloofwaardige maanden van meetfouten in de historiek.
+
+    Een teller die even naar een absurde stand springt (nieuwe meter, reset) levert in de
+    statistieken maanden van tienduizenden kWh. Een maand boven de helft van het jaarverbruik
+    wordt genegeerd; die maand valt dan terug op de schatting.
+    """
+    limit = annual_kwh * MAX_MONTH_SHARE
+    clean = {k: v for k, v in history.items() if 0 <= v <= limit}
+    return clean, sorted(k for k in history if k not in clean)
+
+
 def _month_key(d: date) -> str:
     return d.strftime("%Y-%m")
 

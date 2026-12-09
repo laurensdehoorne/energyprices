@@ -38,7 +38,7 @@ from .coordinator import EnergieprijzenCoordinator, EnergyData
 from datetime import date
 
 from .cregscan import CregScanError, Offer, market_stats, pick_offer
-from .pricing import Costs, advance_for_month, compute, contract_year_start, settings_for, settle
+from .pricing import Costs, advance_for_month, compute, contract_year_start, plausible_months, settings_for, settle
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -498,6 +498,7 @@ class YearSettlementSensor(MonthlyConsumptionCostSensor):
     def __init__(self, *args, **kwargs) -> None:
         super().__init__(*args, **kwargs)
         self._kwh_history: dict[str, float] = {}  # verbruik per maand ("YYYY-MM") uit de recorder
+        self._ignored_months: list[str] = []  # maanden met onwaarschijnlijk verbruik in de historiek
         self._history_loaded = False  # pas True als de recorder echt bevraagd kon worden
         self._history_busy = False
 
@@ -575,6 +576,14 @@ class YearSettlementSensor(MonthlyConsumptionCostSensor):
                 continue
             moment = start if isinstance(start, datetime) else datetime.fromtimestamp(start, BRUSSELS)
             history[moment.astimezone(BRUSSELS).strftime("%Y-%m")] = max(float(change), 0.0) * factor
+        conf = {**self._entry.data, **self._entry.options}
+        history, ignored = plausible_months(history, settings_for(self._energy, conf)[0])
+        if ignored and ignored != self._ignored_months:
+            _LOGGER.warning(
+                "Historiek van %s: onwaarschijnlijk verbruik in %s genegeerd (meetfout of verkeerd jaarverbruik?)",
+                self._source, ", ".join(ignored),
+            )
+        self._ignored_months = ignored
         return history
 
     def _advance(self) -> float:
@@ -644,4 +653,5 @@ class YearSettlementSensor(MonthlyConsumptionCostSensor):
             "maanden_gemeten": st.measured_months,
             "maanden_uit_historiek": st.history_months,
             "seizoenspatroon": st.seasonal,
+            **({"genegeerde_maanden": self._ignored_months} if self._ignored_months else {}),
         }

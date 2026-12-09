@@ -142,3 +142,12 @@ def test_voorschot_per_periode():
     # per maand
     assert advance_for_month(date(2026, 5, 1), 481, 225, date(2026, 6, 20)) == 225
     assert advance_for_month(date(2026, 6, 1), 481, 225, date(2026, 6, 20)) == 481
+
+
+def test_meetfouten_in_historiek_worden_genegeerd():
+    from ep.pricing import plausible_months
+
+    hist = {"2026-06": 400.0, "2026-07": 65080.0, "2026-08": 1703.0, "2026-09": 99820.0, "2026-10": -5.0}
+    clean, ignored = plausible_months(hist, 4705)
+    assert clean == {"2026-06": 400.0, "2026-08": 1703.0}
+    assert ignored == ["2026-07", "2026-09", "2026-10"]
