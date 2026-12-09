@@ -431,6 +431,8 @@ class YearSettlementSensor(MonthlyConsumptionCostSensor):
     def __init__(self, *args, **kwargs) -> None:
         super().__init__(*args, **kwargs)
         self._kwh_history: dict[str, float] = {}  # verbruik per maand ("YYYY-MM") uit de recorder
+        self._history_loaded = False  # pas True als de recorder echt bevraagd kon worden
+        self._history_busy = False
 
     @property
     def last_reset(self) -> None:
@@ -445,24 +447,45 @@ class YearSettlementSensor(MonthlyConsumptionCostSensor):
         )
 
     async def _refresh_history_cb(self, _now) -> None:
-        await self._refresh_history()
-        self.async_write_ha_state()
+        await self._refresh_history(write=True)
 
-    async def _refresh_history(self) -> None:
-        self._kwh_history = await self._fetch_kwh_history()
+    async def _refresh_history(self, write: bool = False) -> None:
+        if self._history_busy:
+            return
+        self._history_busy = True
+        try:
+            result = await self._fetch_kwh_history()
+        finally:
+            self._history_busy = False
+        if result is None:
+            return  # teller nog niet beschikbaar (opstart): opnieuw proberen bij de volgende stand
+        self._kwh_history = result
+        self._history_loaded = True
+        if write:
+            self.async_write_ha_state()
 
-    async def _fetch_kwh_history(self) -> dict[str, float]:
+    @callback
+    def _source_changed(self, event: Event[EventStateChangedData]) -> None:
+        super()._source_changed(event)
+        if not self._history_loaded and not self._history_busy:
+            self.hass.async_create_task(self._refresh_history(write=True))
+
+    async def _fetch_kwh_history(self) -> dict[str, float] | None:
         """Verbruik in kWh per afgesloten maand uit de langetermijnstatistieken van de teller.
 
-        Lukt het niet (geen recorder, teller zonder statistieken), dan blijft het leeg en
-        valt de berekening terug op jaarverbruik ÷ 12.
+        `None` = de teller is er nog niet (opstart), probeer later opnieuw. Een lege dict =
+        er is niets te vinden (geen recorder, teller zonder statistieken): de berekening valt
+        dan terug op jaarverbruik ÷ 12.
         """
         if "recorder" not in self.hass.config.components:
             return {}
         state = self.hass.states.get(self._source)
-        factor = self._kwh_factor(state.attributes.get("unit_of_measurement")) if state else None
+        if state is None or state.state in ("unknown", "unavailable"):
+            return None
+        unit = state.attributes.get("unit_of_measurement")
+        factor = self._kwh_factor(unit) if unit else None
         if factor is None:
-            return {}
+            return None if not unit else {}
         try:
             from homeassistant.components.recorder import get_instance
             from homeassistant.components.recorder.statistics import statistics_during_period
