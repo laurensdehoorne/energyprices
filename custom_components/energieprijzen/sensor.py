@@ -20,9 +20,13 @@ from . import EnergieprijzenConfigEntry
 from .const import (
     BRUSSELS,
     CONF_ELEC_ADVANCE,
+    CONF_ELEC_ADVANCE_FROM,
+    CONF_ELEC_ADVANCE_PREV,
     CONF_ELEC_METER,
     CONF_ELEC_START,
     CONF_GAS_ADVANCE,
+    CONF_GAS_ADVANCE_FROM,
+    CONF_GAS_ADVANCE_PREV,
     CONF_GAS_KWH_PER_M3,
     CONF_GAS_METER,
     CONF_GAS_START,
@@ -34,7 +38,7 @@ from .coordinator import EnergieprijzenCoordinator, EnergyData
 from datetime import date
 
 from .cregscan import CregScanError, Offer, market_stats, pick_offer
-from .pricing import Costs, compute, contract_year_start, settings_for, settle
+from .pricing import Costs, advance_for_month, compute, contract_year_start, settings_for, settle
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -138,6 +142,19 @@ class EnergieprijzenSensor(CoordinatorEntity[EnergieprijzenCoordinator], SensorE
             return date.fromisoformat(raw) if raw else None
         except ValueError:
             return None
+
+    def _advance_plan(self) -> tuple[float, float, date | None]:
+        """(voorschot, vorig voorschot, datum vanaf wanneer het voorschot geldt)."""
+        conf = {**self._entry.data, **self._entry.options}
+        elec = self._energy == "electricity"
+        advance = float(conf.get(CONF_ELEC_ADVANCE if elec else CONF_GAS_ADVANCE) or 0)
+        before = float(conf.get(CONF_ELEC_ADVANCE_PREV if elec else CONF_GAS_ADVANCE_PREV) or 0)
+        raw = conf.get(CONF_ELEC_ADVANCE_FROM if elec else CONF_GAS_ADVANCE_FROM)
+        try:
+            since = date.fromisoformat(raw) if raw else None
+        except ValueError:
+            since = None
+        return advance, before, since
 
     def _offer(self, ed: EnergyData) -> Offer | None:
         """Vast contract: de prijs van de ingangsmaand; anders de laatste maand."""
@@ -410,8 +427,8 @@ class MonthlyConsumptionCostSensor(EnergieprijzenSensor, RestoreEntity):
             attrs["vaste_kosten_tot_nu"] = fixed_so_far
             attrs["kost_tot_nu_incl_vaste_kosten"] = round(self._cost + fixed_so_far, 2)
             attrs["totaal_incl_vaste_kosten"] = round(self._cost + fixed_month, 2)
-            conf = {**self._entry.data, **self._entry.options}
-            advance = float(conf.get(CONF_ELEC_ADVANCE if self._energy == "electricity" else CONF_GAS_ADVANCE) or 0)
+            advance, before, since = self._advance_plan()
+            advance = advance_for_month(date(now.year, now.month, 1), advance, before, since)
             if advance > 0:
                 attrs["voorschot_per_maand"] = advance
                 attrs["verschil_met_voorschot_tot_nu"] = round(advance - (self._cost + fixed_so_far), 2)
@@ -511,8 +528,7 @@ class YearSettlementSensor(MonthlyConsumptionCostSensor):
         return history
 
     def _advance(self) -> float:
-        conf = {**self._entry.data, **self._entry.options}
-        return float(conf.get(CONF_ELEC_ADVANCE if self._energy == "electricity" else CONF_GAS_ADVANCE) or 0)
+        return self._advance_plan()[0]
 
     def _month_prices(self, ed: EnergyData) -> dict[str, float]:
         """Prijs per kWh per maand. Een vast contract houdt één prijs (de recentste/ingangsmaand)."""
@@ -541,6 +557,7 @@ class YearSettlementSensor(MonthlyConsumptionCostSensor):
         return settle(
             now.date(), self._start(), monthly, res[1], self._advance(), (days - now.day) / days,
             prices=self._month_prices(res[0]), kwh_history=self._kwh_history,
+            advance_before=self._advance_plan()[1], advance_since=self._advance_plan()[2],
         )
 
     @property
@@ -562,6 +579,11 @@ class YearSettlementSensor(MonthlyConsumptionCostSensor):
             "contractjaar_start": st.period_start.isoformat(),
             "contractjaar_einde": st.period_end.isoformat(),
             "voorschot_per_maand": self._advance(),
+            **(
+                {"voorschot_vorig": self._advance_plan()[1], "voorschot_vanaf": self._advance_plan()[2].isoformat()}
+                if self._advance_plan()[2] and self._advance_plan()[1] > 0
+                else {}
+            ),
             "voorschotten_betaald_tot_nu": st.advances_paid,
             "voorschotten_contractjaar": st.advances_year,
             "kost_tot_nu_incl_vaste_kosten": st.cost_to_date,

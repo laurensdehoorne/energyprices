@@ -140,6 +140,16 @@ def _month_key(d: date) -> str:
     return d.strftime("%Y-%m")
 
 
+def advance_for_month(month: date, advance: float, before: float = 0.0, since: date | None = None) -> float:
+    """Voorschot van een maand: `before` tot (niet incl.) de maand van `since`, daarna `advance`.
+
+    Zonder `since` of met `before` <= 0 is er maar één bedrag (`advance`).
+    """
+    if since is None or before <= 0:
+        return advance
+    return before if month < date(since.year, since.month, 1) else advance
+
+
 def settle(
     today: date,
     start: date | None,
@@ -149,6 +159,8 @@ def settle(
     current_month_fraction_left: float = 0.0,
     prices: Mapping[str, float] | None = None,
     kwh_history: Mapping[str, float] | None = None,
+    advance_before: float = 0.0,
+    advance_since: date | None = None,
 ) -> Settlement:
     """Schat de jaarafrekening.
 
@@ -163,7 +175,8 @@ def settle(
     `prices` geeft de prijs per kWh (incl. netkosten en btw) per maand; een maand zonder prijs
     krijgt `costs.price_per_kwh` (de recentste, dus ook voor maanden die nog moeten komen).
     Vaste kosten lopen gelijkmatig over 12 maanden. Voorschotten: één per maand, vanaf de
-    maand van de ingangsdatum, dus de huidige maand telt al mee.
+    maand van de ingangsdatum, dus de huidige maand telt al mee. Is het voorschot gewijzigd,
+    dan geldt `advance_before` tot de maand van `advance_since` en `advance` vanaf dan.
     """
     prices = prices or {}
     kwh_history = kwh_history or {}
@@ -206,7 +219,10 @@ def settle(
             to_date += to_date_part + fixed_month
         elif m == cur:
             to_date += to_date_part + fixed_month * (1 - current_month_fraction_left)
-    paid = advance * elapsed
+    def adv(m: date) -> float:
+        return advance_for_month(m, advance, advance_before, advance_since)
+
+    paid = sum(adv(m) for m in months if m <= cur)
     end = _add_months(first, 12)
     return Settlement(
         period_start=begin,
@@ -216,8 +232,8 @@ def settle(
         advances_paid=round(paid, 2),
         balance_to_date=round(to_date - paid, 2),
         projected_cost=round(projected, 2),
-        advances_year=round(advance * 12, 2),
-        settlement=round(projected - advance * 12, 2),
+        advances_year=round(sum(adv(m) for m in months), 2),
+        settlement=round(projected - sum(adv(m) for m in months), 2),
         measured_months=measured,
         history_months=from_history,
         seasonal=seasonal,

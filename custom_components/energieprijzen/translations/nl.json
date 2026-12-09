@@ -51,7 +51,11 @@
           "gas_meter": "Gas: totaalteller voor de maandkost (optioneel, bv. HomeWizard Gas)",
           "gas_kwh_per_m3": "Gas: kWh per m³ (omrekeningsfactor van je factuur)",
           "elektriciteit_voorschot": "Elektriciteit: voorschot per maand incl. btw (0 = geen)",
-          "gas_voorschot": "Gas: voorschot per maand incl. btw (0 = geen)"
+          "gas_voorschot": "Gas: voorschot per maand incl. btw (0 = geen)",
+          "elektriciteit_voorschot_vorig": "Elektriciteit: vorig voorschot per maand (geldt vóór de datum hieronder, 0 = geen wijziging)",
+          "elektriciteit_voorschot_vanaf": "Elektriciteit: nieuw voorschot geldt vanaf (datum)",
+          "gas_voorschot_vorig": "Gas: vorig voorschot per maand (geldt vóór de datum hieronder, 0 = geen wijziging)",
+          "gas_voorschot_vanaf": "Gas: nieuw voorschot geldt vanaf (datum)"
         }
       }
     },
@@ -87,7 +91,11 @@
           "gas_meter": "Gas: totaalteller voor de maandkost (optioneel, bv. HomeWizard Gas)",
           "gas_kwh_per_m3": "Gas: kWh per m³ (omrekeningsfactor van je factuur)",
           "elektriciteit_voorschot": "Elektriciteit: voorschot per maand incl. btw (0 = geen)",
-          "gas_voorschot": "Gas: voorschot per maand incl. btw (0 = geen)"
+          "gas_voorschot": "Gas: voorschot per maand incl. btw (0 = geen)",
+          "elektriciteit_voorschot_vorig": "Elektriciteit: vorig voorschot per maand (geldt vóór de datum hieronder, 0 = geen wijziging)",
+          "elektriciteit_voorschot_vanaf": "Elektriciteit: nieuw voorschot geldt vanaf (datum)",
+          "gas_voorschot_vorig": "Gas: vorig voorschot per maand (geldt vóór de datum hieronder, 0 = geen wijziging)",
+          "gas_voorschot_vanaf": "Gas: nieuw voorschot geldt vanaf (datum)"
         }
       }
     }

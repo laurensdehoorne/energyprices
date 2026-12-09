@@ -10,5 +10,5 @@
   "issue_tracker": "https://github.com/laurensdehoorne/energyprices/issues",
   "after_dependencies": ["recorder"],
   "requirements": [],
-  "version": "0.5.1"
+  "version": "0.5.2"
 }

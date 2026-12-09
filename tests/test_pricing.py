@@ -119,3 +119,26 @@ def test_jaarafrekening_seizoenspatroon():
     # een gat in het voorbije jaar: geen seizoenspatroon, terug naar jaarverbruik ÷ 12
     del kwh["2025-09"]
     assert not settle(today, start, {}, c, 100.0, 1.0, kwh_history=kwh).seasonal
+
+
+def test_voorschot_per_periode():
+    from datetime import date
+
+    from ep.pricing import Taxes, advance_for_month, compute, settle
+
+    c = compute(0.10, 60.0, 3600, Taxes(0.10, 0.05, 100.0, 6.0))
+    # contractjaar jan-dec 2026, vandaag half juni: 6 voorschotten betaald (jan-jun)
+    today, start = date(2026, 6, 15), date(2026, 1, 1)
+    plain = settle(today, start, {}, c, 481.0, 1.0)
+    assert plain.advances_paid == 6 * 481 and plain.advances_year == 12 * 481
+    # 225 tot en met mei, 481 vanaf juni
+    st = settle(today, start, {}, c, 481.0, 1.0, advance_before=225.0, advance_since=date(2026, 6, 1))
+    assert st.advances_paid == 5 * 225 + 481
+    assert st.advances_year == 5 * 225 + 7 * 481
+    assert abs(st.settlement - (st.projected_cost - st.advances_year)) < 0.01
+    # zonder datum of zonder vorig bedrag: één voorschot voor het hele jaar
+    assert settle(today, start, {}, c, 481.0, 1.0, advance_before=225.0).advances_year == 12 * 481
+    assert settle(today, start, {}, c, 481.0, 1.0, advance_since=date(2026, 6, 1)).advances_year == 12 * 481
+    # per maand
+    assert advance_for_month(date(2026, 5, 1), 481, 225, date(2026, 6, 20)) == 225
+    assert advance_for_month(date(2026, 6, 1), 481, 225, date(2026, 6, 20)) == 481

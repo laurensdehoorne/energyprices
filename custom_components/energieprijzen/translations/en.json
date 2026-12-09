@@ -51,7 +51,11 @@
           "gas_meter": "Gas: total meter for the monthly cost (optional, e.g. HomeWizard Gas)",
           "gas_kwh_per_m3": "Gas: kWh per m³ (conversion factor on your bill)",
           "elektriciteit_voorschot": "Electricity: monthly advance incl. VAT (0 = none)",
-          "gas_voorschot": "Gas: monthly advance incl. VAT (0 = none)"
+          "gas_voorschot": "Gas: monthly advance incl. VAT (0 = none)",
+          "elektriciteit_voorschot_vorig": "Electricity: previous monthly advance (applies before the date below, 0 = no change)",
+          "elektriciteit_voorschot_vanaf": "Electricity: new advance applies from (date)",
+          "gas_voorschot_vorig": "Gas: previous monthly advance (applies before the date below, 0 = no change)",
+          "gas_voorschot_vanaf": "Gas: new advance applies from (date)"
         }
       }
     },
@@ -87,7 +91,11 @@
           "gas_meter": "Gas: total meter for the monthly cost (optional, e.g. HomeWizard Gas)",
           "gas_kwh_per_m3": "Gas: kWh per m³ (conversion factor on your bill)",
           "elektriciteit_voorschot": "Electricity: monthly advance incl. VAT (0 = none)",
-          "gas_voorschot": "Gas: monthly advance incl. VAT (0 = none)"
+          "gas_voorschot": "Gas: monthly advance incl. VAT (0 = none)",
+          "elektriciteit_voorschot_vorig": "Electricity: previous monthly advance (applies before the date below, 0 = no change)",
+          "elektriciteit_voorschot_vanaf": "Electricity: new advance applies from (date)",
+          "gas_voorschot_vorig": "Gas: previous monthly advance (applies before the date below, 0 = no change)",
+          "gas_voorschot_vanaf": "Gas: new advance applies from (date)"
         }
       }
     }

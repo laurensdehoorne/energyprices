@@ -18,6 +18,8 @@ from homeassistant.util import dt as dt_util
 from .const import (
     BRUSSELS,
     CONF_ELEC_ADVANCE,
+    CONF_ELEC_ADVANCE_FROM,
+    CONF_ELEC_ADVANCE_PREV,
     CONF_ELEC_KWH,
     CONF_ELEC_METER,
     CONF_ELEC_LEVIES,
@@ -28,6 +30,8 @@ from .const import (
     CONF_ELEC_START,
     CONF_ELEC_VAT,
     CONF_GAS_ADVANCE,
+    CONF_GAS_ADVANCE_FROM,
+    CONF_GAS_ADVANCE_PREV,
     CONF_GAS_KWH,
     CONF_GAS_KWH_PER_M3,
     CONF_GAS_METER,
@@ -109,9 +113,9 @@ def contract_fields(
 ) -> dict[Any, Any]:
     """Ingangsdatum (verplicht voor een vast contract) en maandelijks voorschot incl. btw."""
     out: dict[Any, Any] = {}
-    for product_key, start_key, advance_key in (
-        (CONF_ELEC_PRODUCT, CONF_ELEC_START, CONF_ELEC_ADVANCE),
-        (CONF_GAS_PRODUCT, CONF_GAS_START, CONF_GAS_ADVANCE),
+    for product_key, start_key, advance_key, prev_key, from_key in (
+        (CONF_ELEC_PRODUCT, CONF_ELEC_START, CONF_ELEC_ADVANCE, CONF_ELEC_ADVANCE_PREV, CONF_ELEC_ADVANCE_FROM),
+        (CONF_GAS_PRODUCT, CONF_GAS_START, CONF_GAS_ADVANCE, CONF_GAS_ADVANCE_PREV, CONF_GAS_ADVANCE_FROM),
     ):
         if not _has(data, product_key):
             continue
@@ -125,6 +129,12 @@ def contract_fields(
         out[vol.Optional(advance_key, default=current.get(advance_key, 0))] = selector.NumberSelector(
             selector.NumberSelectorConfig(min=0, step="any", mode=selector.NumberSelectorMode.BOX, unit_of_measurement="EUR/maand")
         )
+        # voorschot per periode: het vorige bedrag geldt tot de maand waarin het nieuwe ingaat
+        out[vol.Optional(prev_key, default=current.get(prev_key, 0))] = selector.NumberSelector(
+            selector.NumberSelectorConfig(min=0, step="any", mode=selector.NumberSelectorMode.BOX, unit_of_measurement="EUR/maand")
+        )
+        from_value = current.get(from_key)
+        out[vol.Optional(from_key, description={"suggested_value": from_value} if from_value else None)] = selector.DateSelector()
     return out
 
 

@@ -30,6 +30,11 @@ CONF_GAS_METER = "gas_meter"  # optioneel: totaalteller in m3 of kWh
 CONF_GAS_KWH_PER_M3 = "gas_kwh_per_m3"
 CONF_ELEC_ADVANCE = "elektriciteit_voorschot"  # EUR/maand incl. btw
 CONF_GAS_ADVANCE = "gas_voorschot"
+# Voorschot per periode: het vorige bedrag geldt tot (niet incl.) de maand van `vanaf`
+CONF_ELEC_ADVANCE_PREV = "elektriciteit_voorschot_vorig"
+CONF_ELEC_ADVANCE_FROM = "elektriciteit_voorschot_vanaf"
+CONF_GAS_ADVANCE_PREV = "gas_voorschot_vorig"
+CONF_GAS_ADVANCE_FROM = "gas_voorschot_vanaf"
 CONF_ELEC_NET_VAR = "elektriciteit_net_variabel"
 CONF_ELEC_LEVIES = "elektriciteit_heffingen"
 CONF_ELEC_NET_FIXED = "elektriciteit_net_vast"
