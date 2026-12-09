@@ -70,3 +70,52 @@ def test_jaarafrekening():
     # contractjaar loopt van verjaardag tot verjaardag
     assert contract_year_start(date(2026, 12, 7), date(2025, 3, 10)) == date(2026, 3, 10)
     assert contract_year_start(date(2026, 12, 7), None) == date(2026, 1, 1)
+
+
+def test_jaarafrekening_met_historiek_en_maandprijzen():
+    from datetime import date
+
+    from ep.pricing import Taxes, compute, settle
+
+    c = compute(0.10, 60.0, 3600, Taxes(0.10, 0.05, 100.0, 6.0))
+    today, start = date(2026, 6, 15), date(2026, 1, 1)
+    flat = c.annual_cost
+    # prijzen per maand: een duurdere maand in het verleden telt mee tegen díe prijs
+    prices = {"2026-02": c.price_per_kwh + 0.10}
+    st = settle(today, start, {}, c, 100.0, 1.0, prices=prices)
+    assert abs(st.projected_cost - (flat + 0.10 * 3600 / 12)) < 0.05
+    # historiek: werkelijk verbruik per afgesloten maand, tegen de prijs van die maand
+    hist = {"2026-01": 600.0, "2026-02": 600.0}
+    st = settle(today, start, {}, c, 100.0, 1.0, prices=prices, kwh_history=hist)
+    assert st.history_months == 2 and not st.seasonal
+    expected = flat + (600 - 300) * c.price_per_kwh + (600 * (c.price_per_kwh + 0.10) - 300 * c.price_per_kwh)
+    assert abs(st.projected_cost - expected) < 0.05
+    # historiek van een maand die nog moet komen telt niet als meting
+    st = settle(today, start, {}, c, 100.0, 1.0, kwh_history={"2026-09": 999.0})
+    assert st.history_months == 0 and abs(st.projected_cost - flat) < 0.05
+    # eigen meting gaat voor op historiek
+    st = settle(today, start, {"2026-01": 10.0}, c, 100.0, 1.0, kwh_history={"2026-01": 600.0})
+    assert st.measured_months == 1 and st.history_months == 0
+
+
+def test_jaarafrekening_seizoenspatroon():
+    from datetime import date
+
+    from ep.pricing import Taxes, compute, settle
+
+    c = compute(0.10, 60.0, 3600, Taxes(0.10, 0.05, 100.0, 6.0))
+    today, start = date(2026, 6, 15), date(2026, 1, 1)
+    # de 12 maanden vóór juni 2026 (2025-06 .. 2026-05): winter verbruikt 3x zoveel
+    kwh = {f"2025-{m:02d}": 150.0 for m in range(6, 13)}
+    kwh.update({f"2026-{m:02d}": 450.0 for m in range(1, 6)})
+    st = settle(today, start, {}, c, 100.0, 1.0, kwh_history=kwh)
+    assert st.seasonal
+    # toekomstige maanden volgen het patroon van een jaar eerder
+    jul_dec = 150.0 * 6
+    # januari-mei: werkelijk, juni: verwacht = juni 2025
+    total_kwh = 450.0 * 5 + 150.0 + jul_dec
+    fixed = c.annual_cost - c.price_per_kwh * 3600
+    assert abs(st.projected_cost - (total_kwh * c.price_per_kwh + fixed)) < 0.05
+    # een gat in het voorbije jaar: geen seizoenspatroon, terug naar jaarverbruik ÷ 12
+    del kwh["2025-09"]
+    assert not settle(today, start, {}, c, 100.0, 1.0, kwh_history=kwh).seasonal

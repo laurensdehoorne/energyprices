@@ -34,6 +34,12 @@ def _load(name: str) -> dict:
     return json.loads((DATA / name).read_text("utf-8"))
 
 
+def preload() -> None:
+    """Vul de cache met alle databestanden; draai dit in een executor, niet in de event loop."""
+    for name in ("postcodes.json", "network_tariffs.json", "levies.json"):
+        _load(name)
+
+
 def valid_postcode(postcode: str) -> bool:
     return len(postcode) == 4 and postcode.isdigit()
 

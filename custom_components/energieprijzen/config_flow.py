@@ -53,7 +53,7 @@ from .const import (
     SEGMENTS,
 )
 from .cregscan import CregScanClient, CregScanError, category_for
-from .presets import DEFAULT_PEAK_KW, operators_for, suggest, valid_postcode
+from .presets import DEFAULT_PEAK_KW, operators_for, preload, suggest, valid_postcode
 
 ELEC_TAX_FIELDS = (CONF_ELEC_NET_VAR, CONF_ELEC_LEVIES, CONF_ELEC_NET_FIXED, CONF_ELEC_VAT)
 GAS_TAX_FIELDS = (CONF_GAS_NET_VAR, CONF_GAS_LEVIES, CONF_GAS_NET_FIXED, CONF_GAS_VAT)
@@ -209,6 +209,7 @@ class EnergieprijzenConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
 
     async def async_step_user(self, user_input=None):
         errors: dict[str, str] = {}
+        await self.hass.async_add_executor_job(preload)  # geen blokkerende read in de event loop
         if user_input is not None:
             postcode = str(user_input[CONF_POSTCODE]).strip()
             if not valid_postcode(postcode):

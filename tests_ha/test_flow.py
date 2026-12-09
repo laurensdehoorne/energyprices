@@ -208,3 +208,41 @@ async def test_maandkost_uit_gasmeter(hass):
     assert "vaste_kosten_per_maand" in attrs and attrs["voorschot_per_maand"] == 120.0
     assert attrs["ingangsdatum"] == "2026-05-12"
     assert attrs["verschil_met_voorschot_tot_nu"] == pytest.approx(120.0 - attrs["kost_tot_nu_incl_vaste_kosten"], abs=0.01)
+
+
+async def test_jaarafrekening_gebruikt_historiek(hass):
+    hass.states.async_set("sensor.p1_gas", "100.0", {"unit_of_measurement": "m³"})
+    # 100 kWh per maand voor elke maand rond nu: het voorbije jaar is dus volledig bekend
+    history = {f"{y}-{m:02d}": 100.0 for y in (2025, 2026, 2027) for m in range(1, 13)}
+
+    async def fake_history(self):
+        return history
+
+    with patch("custom_components.energieprijzen.config_flow.CregScanClient", FixedGasClient), patch(
+        "custom_components.energieprijzen.coordinator.CregScanClient", FixedGasClient
+    ), patch("custom_components.energieprijzen.config_flow.dt_util.now") as now, patch(
+        "custom_components.energieprijzen.sensor.YearSettlementSensor._fetch_kwh_history", fake_history
+    ):
+        now.return_value = __import__("datetime").datetime(2026, 12, 6)
+        r = await _start(hass)
+        r = await hass.config_entries.flow.async_configure(
+            r["flow_id"], {"region": "vlaanderen", "segment": "resid", "postcode": "8500"}
+        )
+        r = await hass.config_entries.flow.async_configure(r["flow_id"], {"elektriciteit_product": "geen"})
+        r = await hass.config_entries.flow.async_configure(r["flow_id"], {"gas_product": GAS_KEY})
+        r = await hass.config_entries.flow.async_configure(
+            r["flow_id"],
+            {"gas_kwh_per_jaar": 17000, "gas_ingangsdatum": "2026-05-12",
+             "gas_meter": "sensor.p1_gas", "gas_kwh_per_m3": 10.0, "gas_voorschot": 120.0},
+        )
+        defaults = {str(k): k.default() for k in r["data_schema"].schema}
+        r = await hass.config_entries.flow.async_configure(r["flow_id"], defaults)
+        await hass.async_block_till_done()
+
+    reg = er.async_get(hass)
+    ids = {e.unique_id: e.entity_id for e in reg.entities.values() if e.platform == DOMAIN}
+    st = hass.states.get(ids["vlaanderen_resid_gas_jaarafrekening"])
+    assert st.attributes["seizoenspatroon"] is True
+    assert isinstance(st.attributes["maanden_uit_historiek"], int)
+    # 12 x 100 kWh i.p.v. 17.000 kWh: de verwachte jaarkost ligt ver onder de vlakke schatting
+    assert st.attributes["verwachte_jaarkost"] < 0.5 * 17000 * float(hass.states.get(ids["vlaanderen_resid_gas_prijs"]).state)

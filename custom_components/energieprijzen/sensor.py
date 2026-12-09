@@ -3,12 +3,13 @@ from __future__ import annotations
 
 import calendar
 import logging
+from datetime import datetime, timedelta
 from dataclasses import dataclass
 from typing import Any
 
 from homeassistant.components.sensor import SensorEntity, SensorEntityDescription, SensorStateClass
 from homeassistant.core import Event, EventStateChangedData, HomeAssistant, callback
-from homeassistant.helpers.event import async_track_state_change_event
+from homeassistant.helpers.event import async_track_state_change_event, async_track_time_interval
 from homeassistant.helpers.restore_state import ExtraStoredData, RestoredExtraData, RestoreEntity
 from homeassistant.util import dt as dt_util
 from homeassistant.helpers.device_registry import DeviceEntryType, DeviceInfo
@@ -33,9 +34,11 @@ from .coordinator import EnergieprijzenCoordinator, EnergyData
 from datetime import date
 
 from .cregscan import CregScanError, Offer, market_stats, pick_offer
-from .pricing import Costs, compute, settings_for, settle
+from .pricing import Costs, compute, contract_year_start, settings_for, settle
 
 _LOGGER = logging.getLogger(__name__)
+
+HISTORY_REFRESH = timedelta(hours=6)
 
 PARALLEL_UPDATES = 0
 
@@ -419,18 +422,90 @@ class YearSettlementSensor(MonthlyConsumptionCostSensor):
     """Verwachte jaarafrekening: geschatte jaarkost min de voorschotten van het contractjaar.
 
     Positief = bij te betalen, negatief = terug te krijgen. Het gemeten verbruik per maand
-    komt uit dezelfde totaalteller als «Kost verbruik deze maand»; maanden zonder meting en
-    de maanden die nog moeten komen, worden geschat met jaarverbruik ÷ 12.
+    komt uit dezelfde totaalteller als «Kost verbruik deze maand». Afgesloten maanden zonder
+    eigen meting gebruiken het verbruik uit de recorder-statistieken, tegen de prijs van die
+    maand. Resterende maanden volgen het verbruik van een jaar eerder (als dat volledig bekend
+    is), anders jaarverbruik ÷ 12, tegen de recentste prijs.
     """
+
+    def __init__(self, *args, **kwargs) -> None:
+        super().__init__(*args, **kwargs)
+        self._kwh_history: dict[str, float] = {}  # verbruik per maand ("YYYY-MM") uit de recorder
 
     @property
     def last_reset(self) -> None:
         # geen state_class, dus geen last_reset (HA weigert die combinatie)
         return None
 
+    async def async_added_to_hass(self) -> None:
+        await super().async_added_to_hass()
+        await self._refresh_history()
+        self.async_on_remove(
+            async_track_time_interval(self.hass, self._refresh_history_cb, HISTORY_REFRESH)
+        )
+
+    async def _refresh_history_cb(self, _now) -> None:
+        await self._refresh_history()
+        self.async_write_ha_state()
+
+    async def _refresh_history(self) -> None:
+        self._kwh_history = await self._fetch_kwh_history()
+
+    async def _fetch_kwh_history(self) -> dict[str, float]:
+        """Verbruik in kWh per afgesloten maand uit de langetermijnstatistieken van de teller.
+
+        Lukt het niet (geen recorder, teller zonder statistieken), dan blijft het leeg en
+        valt de berekening terug op jaarverbruik ÷ 12.
+        """
+        if "recorder" not in self.hass.config.components:
+            return {}
+        state = self.hass.states.get(self._source)
+        factor = self._kwh_factor(state.attributes.get("unit_of_measurement")) if state else None
+        if factor is None:
+            return {}
+        try:
+            from homeassistant.components.recorder import get_instance
+            from homeassistant.components.recorder.statistics import statistics_during_period
+
+            now = dt_util.now(BRUSSELS)
+            begin = min(
+                now.replace(day=1, hour=0, minute=0, second=0, microsecond=0) - timedelta(days=366),
+                datetime.combine(contract_year_start(now.date(), self._start()), datetime.min.time(), BRUSSELS),
+            )
+            result = await get_instance(self.hass).async_add_executor_job(
+                statistics_during_period, self.hass, begin, None, {self._source}, "month", None, {"change"}
+            )
+        except Exception as err:  # noqa: BLE001 - de berekening mag nooit falen om een terugblik
+            _LOGGER.warning("Historiek van %s niet beschikbaar: %s", self._source, err)
+            return {}
+        history: dict[str, float] = {}
+        for row in result.get(self._source, []):
+            change, start = row.get("change"), row.get("start")
+            if change is None or start is None:
+                continue
+            moment = start if isinstance(start, datetime) else datetime.fromtimestamp(start, BRUSSELS)
+            history[moment.astimezone(BRUSSELS).strftime("%Y-%m")] = max(float(change), 0.0) * factor
+        return history
+
     def _advance(self) -> float:
         conf = {**self._entry.data, **self._entry.options}
         return float(conf.get(CONF_ELEC_ADVANCE if self._energy == "electricity" else CONF_GAS_ADVANCE) or 0)
+
+    def _month_prices(self, ed: EnergyData) -> dict[str, float]:
+        """Prijs per kWh per maand. Een vast contract houdt één prijs (de recentste/ingangsmaand)."""
+        if ed.series[-1].type == "VAST":
+            return {}
+        conf = {**self._entry.data, **self._entry.options}
+        annual_kwh, taxes = settings_for(self._energy, conf)
+        prices: dict[str, float] = {}
+        for o in ed.series:
+            try:
+                prices[o.month.strftime("%Y-%m")] = compute(
+                    o.energy_rate, o.fixed_charge, annual_kwh, taxes
+                ).price_per_kwh
+            except (CregScanError, ValueError):
+                continue
+        return prices
 
     def _settlement(self):
         res = self._costs()
@@ -440,7 +515,10 @@ class YearSettlementSensor(MonthlyConsumptionCostSensor):
         now = dt_util.now(BRUSSELS)
         days = calendar.monthrange(now.year, now.month)[1]
         monthly = {**self._months, self._month: self._cost}
-        return settle(now.date(), self._start(), monthly, res[1], self._advance(), (days - now.day) / days)
+        return settle(
+            now.date(), self._start(), monthly, res[1], self._advance(), (days - now.day) / days,
+            prices=self._month_prices(res[0]), kwh_history=self._kwh_history,
+        )
 
     @property
     def native_value(self) -> float | None:
@@ -467,4 +545,6 @@ class YearSettlementSensor(MonthlyConsumptionCostSensor):
             "saldo_tot_nu": st.balance_to_date,
             "verwachte_jaarkost": st.projected_cost,
             "maanden_gemeten": st.measured_months,
+            "maanden_uit_historiek": st.history_months,
+            "seizoenspatroon": st.seasonal,
         }

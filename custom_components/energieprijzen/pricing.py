@@ -109,7 +109,9 @@ class Settlement:
     projected_cost: float  # verwachte kost voor het hele contractjaar
     advances_year: float  # voorschotten voor het hele contractjaar
     settlement: float  # verwachte jaarafrekening: positief = bij te betalen, negatief = terug te krijgen
-    measured_months: int  # maanden waarvoor het verbruik echt gemeten is
+    measured_months: int  # maanden waarvoor het verbruik door de sensor zelf gemeten is
+    history_months: int = 0  # afgesloten maanden met verbruik uit de historiek (recorder)
+    seasonal: bool = False  # resterende maanden geschat met het verbruik van een jaar eerder
 
 
 def contract_year_start(today: date, start: date | None) -> date:
@@ -134,6 +136,10 @@ def _add_months(d: date, n: int) -> date:
     return date(d.year + m // 12, m % 12 + 1, 1)
 
 
+def _month_key(d: date) -> str:
+    return d.strftime("%Y-%m")
+
+
 def settle(
     today: date,
     start: date | None,
@@ -141,39 +147,65 @@ def settle(
     costs: Costs,
     advance: float,
     current_month_fraction_left: float = 0.0,
+    prices: Mapping[str, float] | None = None,
+    kwh_history: Mapping[str, float] | None = None,
 ) -> Settlement:
     """Schat de jaarafrekening.
 
-    `monthly` is het gemeten verbruik per maand ("YYYY-MM", EUR incl. btw). Maanden zonder
-    meting (voor de installatie, of nog te komen) worden geschat met jaarverbruik ÷ 12.
+    `monthly` is de gemeten verbruikskost per maand ("YYYY-MM", EUR incl. btw), door de sensor
+    zelf bijgehouden. Per maand geldt de eerste bron die iets weet:
+
+    1. `monthly`: de eigen meting, al gewaardeerd tegen de prijs van toen.
+    2. `kwh_history`: het verbruik (kWh) uit de historiek (recorder), maal de prijs van die maand.
+    3. Een schatting: het verbruik van dezelfde maand een jaar eerder als `kwh_history` de
+       12 maanden vóór de lopende maand volledig kent (seizoenspatroon), anders jaarverbruik ÷ 12.
+
+    `prices` geeft de prijs per kWh (incl. netkosten en btw) per maand; een maand zonder prijs
+    krijgt `costs.price_per_kwh` (de recentste, dus ook voor maanden die nog moeten komen).
     Vaste kosten lopen gelijkmatig over 12 maanden. Voorschotten: één per maand, vanaf de
     maand van de ingangsdatum, dus de huidige maand telt al mee.
     """
+    prices = prices or {}
+    kwh_history = kwh_history or {}
     begin = contract_year_start(today, start)
     first = date(begin.year, begin.month, 1)
-    estimate = costs.price_per_kwh * costs.annual_kwh / 12
-    fixed_month = costs.annual_cost / 12 - estimate
     cur = date(today.year, today.month, 1)
+    flat = costs.annual_kwh / 12
+    fixed_month = costs.annual_cost / 12 - costs.price_per_kwh * flat
+    last_year = [_month_key(_add_months(cur, i)) for i in range(-12, 0)]
+    seasonal = all(k in kwh_history for k in last_year)
+
+    def price(key: str) -> float:
+        return prices.get(key, costs.price_per_kwh)
+
+    def expected_kwh(m: date) -> float:
+        return kwh_history[_month_key(_add_months(m, -12))] if seasonal else flat
+
     months = [_add_months(first, i) for i in range(12)]
     elapsed = sum(1 for m in months if m <= cur)
     to_date = projected = 0.0
-    measured = 0
+    measured = from_history = 0
     for m in months:
-        key = m.strftime("%Y-%m")
-        actual = monthly.get(key)
+        key = _month_key(m)
+        own = monthly.get(key)
+        hist = kwh_history.get(key)
         if m == cur:
-            part = (actual or 0.0) + estimate * current_month_fraction_left
-        elif actual is not None:
-            part = actual
+            part = (own or 0.0) + expected_kwh(m) * price(key) * current_month_fraction_left
+            measured += own is not None
+            to_date_part = own or 0.0
         else:
-            part = estimate
-        if actual is not None:
-            measured += 1
+            if own is not None:
+                part, measured = own, measured + 1
+            elif hist is not None and m < cur:
+                part, from_history = hist * price(key), from_history + 1
+            else:
+                part = expected_kwh(m) * price(key)
+            to_date_part = part
         projected += part + fixed_month
         if m < cur:
-            to_date += (actual if actual is not None else estimate) + fixed_month
+            to_date += to_date_part + fixed_month
         elif m == cur:
-            to_date += (actual or 0.0) + fixed_month * (1 - current_month_fraction_left)
+            to_date += to_date_part + fixed_month * (1 - current_month_fraction_left)
     paid = advance * elapsed
     end = _add_months(first, 12)
     return Settlement(
@@ -187,4 +219,6 @@ def settle(
         advances_year=round(advance * 12, 2),
         settlement=round(projected - advance * 12, 2),
         measured_months=measured,
+        history_months=from_history,
+        seasonal=seasonal,
     )
