@@ -124,3 +124,15 @@ def test_gasaccijns_is_progressief_per_schijf():
 def test_onbekende_postcode_geeft_geen_voorstel():
     assert suggest("electricity", "1000", date(2026, 12, 6), 3500) is None
     assert suggest("gas", "9999", date(2026, 12, 6), 17000) is None
+
+
+def test_preload_houdt_alle_databestanden_in_de_cache():
+    """lru_cache(maxsize=1) wierp bestanden weg: de config flow las dan alsnog in de event loop."""
+    from ep import presets
+
+    presets._load.cache_clear()
+    presets.preload()
+    info = presets._load.cache_info()
+    presets.operators_for("8500")
+    assert presets._load.cache_info().misses == info.misses  # geen nieuwe leesbeurt
+    assert info.currsize >= 3

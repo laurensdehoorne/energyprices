@@ -29,7 +29,7 @@ DATA = Path(__file__).parent / "data"
 DEFAULT_PEAK_KW = 2.5  # minimaal aangerekende maandpiek; vul je eigen gemiddelde in
 
 
-@lru_cache(maxsize=1)
+@lru_cache(maxsize=None)  # klein: drie databestanden
 def _load(name: str) -> dict:
     return json.loads((DATA / name).read_text("utf-8"))
 

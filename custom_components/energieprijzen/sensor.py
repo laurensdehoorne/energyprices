@@ -509,7 +509,11 @@ class YearSettlementSensor(MonthlyConsumptionCostSensor):
 
     async def async_added_to_hass(self) -> None:
         await super().async_added_to_hass()
-        await self._refresh_history()
+        # op de achtergrond: een grote recorder mag het opstarten van de sensor niet ophouden
+        task = self.hass.async_create_background_task(
+            self._refresh_history(write=True), f"{DOMAIN} historiek {self._source}"
+        )
+        self.async_on_remove(task.cancel)
         self.async_on_remove(
             async_track_time_interval(self.hass, self._refresh_history_cb, HISTORY_REFRESH)
         )
