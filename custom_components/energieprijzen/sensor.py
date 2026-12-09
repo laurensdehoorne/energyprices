@@ -9,7 +9,7 @@ from typing import Any
 
 from homeassistant.components.sensor import SensorEntity, SensorEntityDescription, SensorStateClass
 from homeassistant.core import Event, EventStateChangedData, HomeAssistant, callback
-from homeassistant.helpers.event import async_track_state_change_event, async_track_time_interval
+from homeassistant.helpers.event import async_track_state_change_event, async_track_time_change, async_track_time_interval
 from homeassistant.helpers.restore_state import ExtraStoredData, RestoredExtraData, RestoreEntity
 from homeassistant.util import dt as dt_util
 from homeassistant.helpers.device_registry import DeviceEntryType, DeviceInfo
@@ -87,6 +87,14 @@ YEAR_SETTLEMENT = PriceDescription(
     suggested_display_precision=2,
 )
 
+ADVANCE = PriceDescription(
+    key="voorschot",
+    translation_key="voorschot",
+    value="monthly_cost",  # niet gebruikt: de toestand komt uit de instellingen
+    native_unit_of_measurement="EUR",
+    suggested_display_precision=2,
+)
+
 ICONS = {"electricity": "mdi:flash", "gas": "mdi:fire"}
 
 
@@ -104,6 +112,9 @@ async def async_setup_entry(
         if energy in coordinator.products and conf.get(meter_key):
             entities.append(MonthlyConsumptionCostSensor(coordinator, entry, energy, MONTH_COST, conf[meter_key]))
             entities.append(YearSettlementSensor(coordinator, entry, energy, YEAR_SETTLEMENT, conf[meter_key]))
+    for energy, advance_key in (("electricity", CONF_ELEC_ADVANCE), ("gas", CONF_GAS_ADVANCE)):
+        if energy in coordinator.products and float(conf.get(advance_key) or 0) > 0:
+            entities.append(AdvanceSensor(coordinator, entry, energy, ADVANCE))
     async_add_entities(entities)
 
 
@@ -256,6 +267,45 @@ class EnergieprijzenSensor(CoordinatorEntity[EnergieprijzenCoordinator], SensorE
             attrs["markt_aantal_producten"] = stats["aantal"]
         fetched = self.coordinator.last_fetched
         attrs["laatst_opgehaald"] = fetched.isoformat() if fetched else None
+        return attrs
+
+
+class AdvanceSensor(EnergieprijzenSensor):
+    """Het voorschot dat deze maand geldt (rekening houdend met een wijziging per datum)."""
+
+    async def async_added_to_hass(self) -> None:
+        await super().async_added_to_hass()
+        # het voorschot kan op de 1e van de maand veranderen, ook zonder nieuwe CREG Scan-gegevens
+        self.async_on_remove(
+            async_track_time_change(self.hass, self._midnight, hour=0, minute=0, second=5)
+        )
+
+    @callback
+    def _midnight(self, _now) -> None:
+        self.async_write_ha_state()
+
+    @property
+    def available(self) -> bool:
+        return self._advance_plan()[0] > 0
+
+    @property
+    def native_value(self) -> float | None:
+        advance, before, since = self._advance_plan()
+        now = dt_util.now(BRUSSELS)
+        return advance_for_month(date(now.year, now.month, 1), advance, before, since)
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        advance, before, since = self._advance_plan()
+        now = dt_util.now(BRUSSELS)
+        attrs: dict[str, Any] = {}
+        if since is not None and before > 0:
+            if date(since.year, since.month, 1) > date(now.year, now.month, 1):
+                attrs["volgend_voorschot"] = advance
+                attrs["volgend_voorschot_vanaf"] = since.isoformat()
+            else:
+                attrs["vorig_voorschot"] = before
+                attrs["huidig_voorschot_sinds"] = since.isoformat()
         return attrs
 
 
@@ -578,7 +628,9 @@ class YearSettlementSensor(MonthlyConsumptionCostSensor):
             "bron": self._source,
             "contractjaar_start": st.period_start.isoformat(),
             "contractjaar_einde": st.period_end.isoformat(),
-            "voorschot_per_maand": self._advance(),
+            "voorschot_per_maand": advance_for_month(
+                date(dt_util.now(BRUSSELS).year, dt_util.now(BRUSSELS).month, 1), *self._advance_plan()
+            ),
             **(
                 {"voorschot_vorig": self._advance_plan()[1], "voorschot_vanaf": self._advance_plan()[2].isoformat()}
                 if self._advance_plan()[2] and self._advance_plan()[1] > 0

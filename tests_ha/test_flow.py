@@ -286,3 +286,5 @@ async def test_historiek_wordt_opnieuw_geprobeerd_zodra_de_teller_er_is(hass):
         hass.states.async_set("sensor.p1_gas", "100.0", {"unit_of_measurement": "m³"})
         await hass.async_block_till_done()
         assert hass.states.get(settle_id).attributes["seizoenspatroon"] is True
+    # het huidige voorschot staat ook als eigen sensor op de apparaatpagina
+    assert float(hass.states.get(ids["vlaanderen_resid_gas_voorschot"]).state) == 120.0
