@@ -136,3 +136,13 @@ def test_preload_houdt_alle_databestanden_in_de_cache():
     presets.operators_for("8500")
     assert presets._load.cache_info().misses == info.misses  # geen nieuwe leesbeurt
     assert info.currsize >= 3
+
+
+def test_capaciteitstarief_per_jaar_voor_postcode():
+    from ep.presets import capacity_tariff
+
+    cap26, data26 = capacity_tariff("8500", 2026)  # Kortrijk: Fluvius West
+    assert cap26 == pytest.approx(57.099573) and data26 == pytest.approx(17.85)
+    assert capacity_tariff("8500", 2027)[0] == pytest.approx(62.453983)
+    assert capacity_tariff("8500", 2030)[0] == pytest.approx(62.453983)  # laatste jaar dat er is
+    assert capacity_tariff("1000", 2026) is None  # Brussel: geen Fluvius

@@ -151,3 +151,89 @@ def test_meetfouten_in_historiek_worden_genegeerd():
     clean, ignored = plausible_months(hist, 4705)
     assert clean == {"2026-06": 400.0, "2026-08": 1703.0}
     assert ignored == ["2026-07", "2026-09", "2026-10"]
+
+
+def test_gemiddelde_maandpiek_rollend_over_12_maanden_met_minimum():
+    from datetime import date
+
+    from ep.pricing import rolling_average_peak
+
+    # 12 maanden t.e.m. dec 2026: 11 × 10 kW en één maand onder het minimum (telt als 2,5 kW)
+    peaks = {f"2026-{m:02d}": 10.0 for m in range(1, 13)}
+    peaks["2026-06"] = 1.0
+    peaks["2025-12"] = 50.0  # valt buiten het venster
+    assert rolling_average_peak(peaks, date(2026, 12, 1)) == pytest.approx((11 * 10 + 2.5) / 12)
+    # minder dan 12 maanden bekend: gemiddelde van wat er is
+    assert rolling_average_peak({"2026-12": 8.0}, date(2026, 12, 1)) == 8.0
+    assert rolling_average_peak({}, date(2026, 12, 1)) == 2.5
+
+
+def test_maandpieken_meting_vorig_jaar_en_aanvulling():
+    from datetime import date
+
+    from ep.pricing import contract_months, month_peaks
+
+    today = date(2026, 12, 19)
+    months = contract_months(today, date(2025, 12, 1))
+    assert months[0] == date(2026, 12, 1) and months[-1] == date(2027, 11, 1)
+    measured = {"2026-12": 6.0, "2026-01": 14.0, "2025-12": 9.0}
+    peaks = month_peaks(months, measured, 10.6, today)
+    assert peaks["2026-01"] == 14.0  # gemeten (verleden)
+    assert peaks["2026-02"] == 10.6  # verleden zonder meting: gemiddelde van de afrekening
+    assert peaks["2026-12"] == 9.0  # lopende maand: max(piek tot nu, dezelfde maand vorig jaar)
+    assert peaks["2027-01"] == 14.0  # toekomst: dezelfde maand een jaar eerder
+    assert peaks["2027-02"] == 10.6
+    assert min(peaks) == "2026-01" and max(peaks) == "2027-11"  # 11 maanden vóór het contractjaar
+
+
+def test_vaste_netkosten_per_maand_volgen_tarief_van_het_jaar():
+    from datetime import date
+
+    from ep.pricing import capacity_costs
+
+    tariffs = {2026: (57.099573, 17.85), 2027: (62.453983, 18.48)}
+    months = [date(2026, 12, 1), date(2027, 1, 1)]
+    peaks = {f"{y}-{m:02d}": 10.0 for y in (2026, 2027) for m in range(1, 13)}
+    peaks.update({f"2025-{m:02d}": 10.0 for m in range(1, 13)})
+    res = capacity_costs(months, peaks, tariffs.__getitem__, 6)
+    assert res[0].cost == pytest.approx((17.85 + 57.099573 * 10) / 12 * 1.06, abs=0.01)
+    assert res[1].cost == pytest.approx((18.48 + 62.453983 * 10) / 12 * 1.06, abs=0.01)
+    assert res[0].average_kw == 10.0
+
+
+def test_jaarafrekening_met_vaste_kosten_per_maand():
+    from datetime import date
+
+    from ep.pricing import Taxes, compute, settle
+
+    costs = compute(0.10, 0.0, 1200, Taxes(network_fixed=120, vat_percent=0))
+    gewoon = settle(date(2026, 6, 15), date(2026, 1, 1), {}, costs, 0.0)
+    anders = settle(date(2026, 6, 15), date(2026, 1, 1), {}, costs, 0.0, fixed_by_month={"2026-12": 30.0})
+    # december kost 30 i.p.v. 10 (120/12): 20 euro meer over het jaar
+    assert anders.projected_cost == pytest.approx(gewoon.projected_cost + 20, abs=0.01)
+    assert anders.cost_to_date == pytest.approx(gewoon.cost_to_date, abs=0.01)
+
+
+def test_tariefplan_deels_vast_deels_variabel():
+    from datetime import date
+
+    from ep.pricing import Plan
+
+    # EnergyVision «Goedkope stroom 1.800 kWh vast»: 12,72 c incl. btw = 0,12 excl.; 1,12 x index + 0,02
+    plan = Plan(date(2027, 1, 1), 1800, 0.12, 1.12, 0.02, 47.17)
+    assert plan.variable_price(0.20) == pytest.approx(0.244)
+    # 13.000 kWh: 1.800 vast, 11.200 variabel
+    assert plan.energy_rate(0.20, 13000) == pytest.approx((1800 * 0.12 + 11200 * 0.244) / 13000)
+    # minder verbruik dan het vaste volume: alles aan de vaste prijs
+    assert plan.energy_rate(0.20, 1000) == pytest.approx(0.12)
+    assert not plan.active(date(2026, 12, 31)) and plan.active(date(2027, 1, 1))
+
+
+def test_maandindex_gewogen_naar_verbruik():
+    from ep.pricing import weighted_month_index
+
+    prices = {"2026-12-01 03": 0.05, "2026-12-01 18": 0.25, "2026-11-30 12": 0.10}
+    kwh = {"2026-12-01 03": 3.0, "2026-12-01 18": 1.0}
+    idx = weighted_month_index(prices, kwh)
+    assert idx["2026-12"] == pytest.approx((0.05 * 3 + 0.25) / 4)
+    assert idx["2026-11"] == pytest.approx(0.10)  # geen verbruik: gewoon gemiddelde

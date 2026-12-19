@@ -43,7 +43,7 @@
         "description": "Your annual consumption selects the consumption bracket for network costs and excise. The monthly peak sets the capacity tariff (kW, average of monthly peaks; see your bill).",
         "data": {
           "elektriciteit_kwh_per_jaar": "Electricity: annual consumption",
-          "elektriciteit_maandpiek_kw": "Electricity: average monthly peak (on your bill, capacity tariff)",
+          "elektriciteit_maandpiek_kw": "Electricity: average monthly peak (on your bill, capacity tariff; fills months without a measurement)",
           "gas_kwh_per_jaar": "Gas: annual consumption",
           "elektriciteit_ingangsdatum": "Electricity: contract start date",
           "gas_ingangsdatum": "Gas: contract start date",
@@ -55,7 +55,8 @@
           "elektriciteit_voorschot_vorig": "Electricity: previous monthly advance (applies before the date below, 0 = no change)",
           "elektriciteit_voorschot_vanaf": "Electricity: new advance applies from (date)",
           "gas_voorschot_vorig": "Gas: previous monthly advance (applies before the date below, 0 = no change)",
-          "gas_voorschot_vanaf": "Gas: new advance applies from (date)"
+          "gas_voorschot_vanaf": "Gas: new advance applies from (date)",
+          "elektriciteit_piek_meter": "Electricity: peak demand of the current month (optional, e.g. HomeWizard Peak demand current month); computes the capacity tariff per month"
         }
       }
     },
@@ -95,7 +96,16 @@
           "elektriciteit_voorschot_vorig": "Electricity: previous monthly advance (applies before the date below, 0 = no change)",
           "elektriciteit_voorschot_vanaf": "Electricity: new advance applies from (date)",
           "gas_voorschot_vorig": "Gas: previous monthly advance (applies before the date below, 0 = no change)",
-          "gas_voorschot_vanaf": "Gas: new advance applies from (date)"
+          "gas_voorschot_vanaf": "Gas: new advance applies from (date)",
+          "elektriciteit_piek_meter": "Electricity: peak demand of the current month (optional, e.g. HomeWizard Peak demand current month); computes the capacity tariff per month",
+          "elektriciteit_maandpiek_kw": "Electricity: average monthly peak (on your bill, capacity tariff; fills months without a measurement)",
+          "elektriciteit_plan_vanaf": "Own electricity tariff plan: applies from (empty = none; for a product not in CREG Scan)",
+          "elektriciteit_plan_vast_kwh": "Tariff plan: kWh per calendar year at the fixed price",
+          "elektriciteit_plan_vaste_prijs": "Tariff plan: fixed price per kWh (excl. VAT)",
+          "elektriciteit_plan_factor": "Tariff plan: factor on the index (e.g. 1.12 × Belpex)",
+          "elektriciteit_plan_opslag": "Tariff plan: adder per kWh (excl. VAT, e.g. 0.02 = 20 EUR/MWh)",
+          "elektriciteit_plan_vergoeding": "Tariff plan: fixed fee per year (excl. VAT)",
+          "elektriciteit_index_sensor": "Tariff plan: spot price sensor for the index (EUR/kWh, e.g. Nord Pool Current price)"
         }
       }
     }

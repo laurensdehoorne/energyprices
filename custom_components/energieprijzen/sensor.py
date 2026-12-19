@@ -23,6 +23,15 @@ from .const import (
     CONF_ELEC_ADVANCE_FROM,
     CONF_ELEC_ADVANCE_PREV,
     CONF_ELEC_METER,
+    CONF_ELEC_INDEX_SENSOR,
+    CONF_ELEC_PEAK,
+    CONF_ELEC_PEAK_METER,
+    CONF_ELEC_PLAN_ADDER,
+    CONF_ELEC_PLAN_FACTOR,
+    CONF_ELEC_PLAN_FEE,
+    CONF_ELEC_PLAN_FIXED_KWH,
+    CONF_ELEC_PLAN_FIXED_PRICE,
+    CONF_ELEC_PLAN_FROM,
     CONF_ELEC_START,
     CONF_GAS_ADVANCE,
     CONF_GAS_ADVANCE_FROM,
@@ -30,6 +39,7 @@ from .const import (
     CONF_GAS_KWH_PER_M3,
     CONF_GAS_METER,
     CONF_GAS_START,
+    CONF_POSTCODE,
     DEFAULT_GAS_KWH_PER_M3,
     DOMAIN,
     SOURCE_URL,
@@ -37,8 +47,24 @@ from .const import (
 from .coordinator import EnergieprijzenCoordinator, EnergyData
 from datetime import date
 
-from .cregscan import CregScanError, Offer, market_stats, pick_offer
-from .pricing import Costs, advance_for_month, compute, contract_year_start, plausible_months, settings_for, settle
+from .const import REFERENCE_KWH
+from .cregscan import CregScanError, Offer, category_for, market_stats, pick_offer
+from .index import REFRESH as INDEX_REFRESH, MonthIndex
+from .presets import DEFAULT_PEAK_KW, capacity_tariff, preload
+from .pricing import (
+    CapacityMonth,
+    Costs,
+    Plan,
+    advance_for_month,
+    capacity_costs,
+    compute,
+    contract_months,
+    contract_year_start,
+    month_peaks,
+    plausible_months,
+    settings_for,
+    settle,
+)
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -102,12 +128,23 @@ async def async_setup_entry(
     hass: HomeAssistant, entry: EnergieprijzenConfigEntry, async_add_entities: AddEntitiesCallback
 ) -> None:
     coordinator = entry.runtime_data
+    conf = {**entry.data, **entry.options}
+    coordinator.index = None
+    if "electricity" in coordinator.products and conf.get(CONF_ELEC_PLAN_FROM) and conf.get(CONF_ELEC_INDEX_SENSOR):
+        index = MonthIndex(hass, conf[CONF_ELEC_INDEX_SENSOR], conf.get(CONF_ELEC_METER))
+        coordinator.index = index
+
+        async def _refresh_index(_now=None) -> None:
+            if await index.async_refresh():
+                coordinator.async_update_listeners()
+
+        entry.async_on_unload(async_track_time_interval(hass, _refresh_index, INDEX_REFRESH))
+        entry.async_create_background_task(hass, _refresh_index(), f"{DOMAIN} index")
     entities: list[SensorEntity] = [
         EnergieprijzenSensor(coordinator, entry, energy, desc)
         for energy in coordinator.products
         for desc in DESCRIPTIONS
     ]
-    conf = {**entry.data, **entry.options}
     for energy, meter_key in (("electricity", CONF_ELEC_METER), ("gas", CONF_GAS_METER)):
         if energy in coordinator.products and conf.get(meter_key):
             entities.append(MonthlyConsumptionCostSensor(coordinator, entry, energy, MONTH_COST, conf[meter_key]))
@@ -167,8 +204,49 @@ class EnergieprijzenSensor(CoordinatorEntity[EnergieprijzenCoordinator], SensorE
             since = None
         return advance, before, since
 
+    def _plan(self) -> Plan | None:
+        """Eigen tariefplan (alleen elektriciteit), als het ingesteld is en de index bestaat."""
+        if self._energy != "electricity" or getattr(self.coordinator, "index", None) is None:
+            return None
+        conf = {**self._entry.data, **self._entry.options}
+        try:
+            start = date.fromisoformat(conf[CONF_ELEC_PLAN_FROM])
+            return Plan(
+                start=start,
+                fixed_kwh=float(conf.get(CONF_ELEC_PLAN_FIXED_KWH) or 0),
+                fixed_price=float(conf.get(CONF_ELEC_PLAN_FIXED_PRICE) or 0),
+                factor=float(conf.get(CONF_ELEC_PLAN_FACTOR) or 1),
+                adder=float(conf.get(CONF_ELEC_PLAN_ADDER) or 0),
+                fee=float(conf.get(CONF_ELEC_PLAN_FEE) or 0),
+            )
+        except (KeyError, TypeError, ValueError):
+            return None
+
+    def _plan_offer(self, plan: Plan, index: float | None, month: date) -> Offer | None:
+        """Het tariefplan als aanbod, zodat de rest van de berekening ongewijzigd blijft."""
+        if index is None:
+            return None
+        conf = {**self._entry.data, **self._entry.options}
+        annual_kwh = settings_for(self._energy, conf)[0]
+        try:
+            rate = plan.energy_rate(index, annual_kwh)
+        except ValueError:
+            return None
+        ref = REFERENCE_KWH[category_for(self._energy, self.coordinator.segment)]
+        return Offer(
+            category=category_for(self._energy, self.coordinator.segment), provider="EIGEN TARIEFPLAN",
+            product="Eigen tariefplan", product_id=0, type="PLAN", month=month, date_from=plan.start,
+            year_cost=rate * ref + plan.fee, fixed_charge=plan.fee,
+        )
+
     def _offer(self, ed: EnergyData) -> Offer | None:
-        """Vast contract: de prijs van de ingangsmaand; anders de laatste maand."""
+        """Eigen tariefplan vanaf zijn ingangsdatum; vast contract: de prijs van de ingangsmaand;
+        anders de laatste maand."""
+        plan = self._plan()
+        if plan is not None and plan.active(dt_util.now(BRUSSELS).date()):
+            return self._plan_offer(plan, self.coordinator.index.current(), self.coordinator.data.current_month)
+        if not ed.series:
+            return None
         if ed.series[-1].type == "VAST" and (start := self._start()):
             return pick_offer(ed.series, start)
         return ed.series[-1]
@@ -177,7 +255,7 @@ class EnergieprijzenSensor(CoordinatorEntity[EnergieprijzenCoordinator], SensorE
         if not self.coordinator.last_update_success or not self.coordinator.data:
             return None
         ed = self.coordinator.data.energies.get(self._energy)
-        if ed is None or not ed.series:
+        if ed is None or (not ed.series and self._plan() is None):
             return None
         # Het product moet in de laatste maand van CREG Scan voorkomen; anders is
         # het stopgezet en tonen we liever niets dan een verouderd getal.
@@ -267,6 +345,19 @@ class EnergieprijzenSensor(CoordinatorEntity[EnergieprijzenCoordinator], SensorE
             attrs["markt_aantal_producten"] = stats["aantal"]
         fetched = self.coordinator.last_fetched
         attrs["laatst_opgehaald"] = fetched.isoformat() if fetched else None
+        if (plan := self._plan()) is not None:
+            index = self.coordinator.index.current()
+            attrs["tariefplan"] = {
+                "vanaf": plan.start.isoformat(),
+                "actief": plan.active(dt_util.now(BRUSSELS).date()),
+                "vast_kwh_per_jaar": plan.fixed_kwh,
+                "vaste_prijs_excl_btw": plan.fixed_price,
+                "formule": f"{plan.factor:g} x index + {plan.adder:g} EUR/kWh",
+                "index_deze_maand": index,
+                "variabele_prijs_excl_btw": round(plan.variable_price(index), 5) if index is not None else None,
+                "index_per_maand": dict(sorted(self.coordinator.index.months.items())[-13:]),
+                "indexbron": self.coordinator.index.price_entity,
+            }
         return attrs
 
 
@@ -501,6 +592,17 @@ class YearSettlementSensor(MonthlyConsumptionCostSensor):
         self._ignored_months: list[str] = []  # maanden met onwaarschijnlijk verbruik in de historiek
         self._history_loaded = False  # pas True als de recorder echt bevraagd kon worden
         self._history_busy = False
+        conf = {**self._entry.data, **self._entry.options}
+        # maandpiek voor het capaciteitstarief (alleen elektriciteit)
+        self._peak_source: str | None = conf.get(CONF_ELEC_PEAK_METER) if self._energy == "electricity" else None
+        self._peaks: dict[str, float] = {}  # gemeten maandpiek (kW) per maand ("YYYY-MM")
+        self._tariffs_ready = False
+
+    @property
+    def extra_restore_state_data(self) -> ExtraStoredData:
+        data = super().extra_restore_state_data.as_dict()
+        data["peaks"] = self._peaks
+        return RestoredExtraData(data)
 
     @property
     def last_reset(self) -> None:
@@ -509,6 +611,19 @@ class YearSettlementSensor(MonthlyConsumptionCostSensor):
 
     async def async_added_to_hass(self) -> None:
         await super().async_added_to_hass()
+        if self._peak_source:
+            extra = await self.async_get_last_extra_data()
+            try:
+                raw = (extra.as_dict().get("peaks") if extra else None) or {}
+                self._peaks = {str(k): float(v) for k, v in raw.items()}
+            except (TypeError, ValueError, AttributeError):
+                self._peaks = {}
+            await self.hass.async_add_executor_job(preload)  # tarieven inlezen buiten de event loop
+            self._tariffs_ready = True
+            self.async_on_remove(
+                async_track_state_change_event(self.hass, [self._peak_source], self._peak_changed)
+            )
+            self._record_peak(self.hass.states.get(self._peak_source))
         # op de achtergrond: een grote recorder mag het opstarten van de sensor niet ophouden
         task = self.hass.async_create_background_task(
             self._refresh_history(write=True), f"{DOMAIN} historiek {self._source}"
@@ -590,16 +705,79 @@ class YearSettlementSensor(MonthlyConsumptionCostSensor):
         self._ignored_months = ignored
         return history
 
+    # --- capaciteitstarief ---------------------------------------------------------
+
+    @callback
+    def _peak_changed(self, event: Event[EventStateChangedData]) -> None:
+        if self._record_peak(event.data["new_state"]):
+            self.async_write_ha_state()
+
+    def _record_peak(self, state) -> bool:
+        """Bewaar de hoogste maandpiek van de lopende maand. True als die gestegen is."""
+        if state is None:
+            return False
+        try:
+            value = float(state.state)
+        except (TypeError, ValueError):
+            return False
+        unit = state.attributes.get("unit_of_measurement")
+        factor = {"W": 0.001, "kW": 1.0}.get(unit)
+        if factor is None or value < 0:
+            return False
+        kw = round(value * factor, 3)
+        now = dt_util.now(BRUSSELS)
+        key = now.strftime("%Y-%m")
+        prev = self._peaks.get((now.replace(day=1) - timedelta(days=1)).strftime("%Y-%m"))
+        # vlak na middernacht op de 1e kan de teller nog de piek van vorige maand tonen
+        if now.day == 1 and now.hour == 0 and prev is not None and kw >= prev:
+            return False
+        if kw <= self._peaks.get(key, -1.0):
+            return False
+        self._peaks[key] = kw
+        return True
+
+    def _capacity(self) -> list[CapacityMonth] | None:
+        """Vaste netkosten per maand van het contractjaar, volgens de gemeten maandpieken."""
+        if not self._peak_source or not self._tariffs_ready:
+            return None
+        conf = {**self._entry.data, **self._entry.options}
+        postcode = str(conf.get(CONF_POSTCODE) or "")
+        today = dt_util.now(BRUSSELS).date()
+        if capacity_tariff(postcode, today.year) is None:
+            return None
+        fill = float(conf.get(CONF_ELEC_PEAK) or DEFAULT_PEAK_KW)
+        months = contract_months(today, self._start())
+        peaks = month_peaks(months, self._peaks, fill, today)
+        vat = settings_for(self._energy, conf)[1].vat_percent
+        return capacity_costs(months, peaks, lambda y: capacity_tariff(postcode, y), vat)
+
     def _advance(self) -> float:
         return self._advance_plan()[0]
 
     def _month_prices(self, ed: EnergyData) -> dict[str, float]:
-        """Prijs per kWh per maand. Een vast contract houdt één prijs (de recentste/ingangsmaand)."""
-        if ed.series[-1].type == "VAST":
-            return {}
+        """Prijs per kWh per maand. Een vast contract houdt één prijs (de recentste/ingangsmaand).
+        Met een eigen tariefplan krijgen de maanden vanaf zijn ingangsdatum de prijs van het plan
+        met de index van die maand (de lopende index voor maanden die nog komen)."""
         conf = {**self._entry.data, **self._entry.options}
         annual_kwh, taxes = settings_for(self._energy, conf)
         prices: dict[str, float] = {}
+        plan = self._plan()
+        if plan is not None:
+            today = dt_util.now(BRUSSELS).date()
+            for m in contract_months(today, self._start()):
+                if not plan.active(m) and not (m.year, m.month) == (plan.start.year, plan.start.month):
+                    continue
+                key = m.strftime("%Y-%m")
+                offer = self._plan_offer(plan, self.coordinator.index.for_month(key), m)
+                if offer is None:
+                    continue
+                try:
+                    prices[key] = compute(offer.energy_rate, offer.fixed_charge, annual_kwh, taxes).price_per_kwh
+                except (CregScanError, ValueError):
+                    continue
+        if not ed.series or ed.series[-1].type == "VAST":
+            return prices
+        plan_prices = dict(prices)
         for o in ed.series:
             try:
                 prices[o.month.strftime("%Y-%m")] = compute(
@@ -607,6 +785,7 @@ class YearSettlementSensor(MonthlyConsumptionCostSensor):
                 ).price_per_kwh
             except (CregScanError, ValueError):
                 continue
+        prices.update(plan_prices)  # het plan gaat voor vanaf zijn ingangsdatum
         return prices
 
     def _settlement(self):
@@ -617,10 +796,16 @@ class YearSettlementSensor(MonthlyConsumptionCostSensor):
         now = dt_util.now(BRUSSELS)
         days = calendar.monthrange(now.year, now.month)[1]
         monthly = {**self._months, self._month: self._cost}
+        fixed_by_month = None
+        if (capacity := self._capacity()) is not None:
+            vat = 1 + settings_for(self._energy, {**self._entry.data, **self._entry.options})[1].vat_percent / 100
+            supplier = res[1].supplier_fixed_year * vat / 12
+            fixed_by_month = {c.month: supplier + c.cost for c in capacity}
         return settle(
             now.date(), self._start(), monthly, res[1], self._advance(), (days - now.day) / days,
             prices=self._month_prices(res[0]), kwh_history=self._kwh_history,
             advance_before=self._advance_plan()[1], advance_since=self._advance_plan()[2],
+            fixed_by_month=fixed_by_month,
         )
 
     @property
@@ -658,4 +843,22 @@ class YearSettlementSensor(MonthlyConsumptionCostSensor):
             "maanden_uit_historiek": st.history_months,
             "seizoenspatroon": st.seasonal,
             **({"genegeerde_maanden": self._ignored_months} if self._ignored_months else {}),
+            **self._capacity_attributes(),
         }
+
+    def _capacity_attributes(self) -> dict[str, Any]:
+        capacity = self._capacity()
+        if capacity is None:
+            return {}
+        key = dt_util.now(BRUSSELS).strftime("%Y-%m")
+        current = next((c for c in capacity if c.month == key), None)
+        attrs: dict[str, Any] = {
+            "piekbron": self._peak_source,
+            "vaste_netkosten_contractjaar": round(sum(c.cost for c in capacity), 2),
+            "gemeten_maandpieken_kw": dict(sorted(self._peaks.items())[-13:]),
+        }
+        if current is not None:
+            attrs["maandpiek_deze_maand_kw"] = self._peaks.get(key)
+            attrs["gemiddelde_maandpiek_kw"] = current.average_kw
+            attrs["vaste_netkosten_deze_maand"] = current.cost
+        return attrs

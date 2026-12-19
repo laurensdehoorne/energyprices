@@ -20,12 +20,20 @@ from .const import (
     CONF_ELEC_ADVANCE,
     CONF_ELEC_ADVANCE_FROM,
     CONF_ELEC_ADVANCE_PREV,
+    CONF_ELEC_INDEX_SENSOR,
     CONF_ELEC_KWH,
     CONF_ELEC_METER,
+    CONF_ELEC_PLAN_ADDER,
+    CONF_ELEC_PLAN_FACTOR,
+    CONF_ELEC_PLAN_FEE,
+    CONF_ELEC_PLAN_FIXED_KWH,
+    CONF_ELEC_PLAN_FIXED_PRICE,
+    CONF_ELEC_PLAN_FROM,
     CONF_ELEC_LEVIES,
     CONF_ELEC_NET_FIXED,
     CONF_ELEC_NET_VAR,
     CONF_ELEC_PEAK,
+    CONF_ELEC_PEAK_METER,
     CONF_ELEC_PRODUCT,
     CONF_ELEC_START,
     CONF_ELEC_VAT,
@@ -99,12 +107,46 @@ def meter_fields(data: dict[str, Any], current: dict[str, Any]) -> dict[Any, Any
             suggested = current.get(meter_key)
             key = vol.Optional(meter_key, description={"suggested_value": suggested} if suggested else None)
             out[key] = selector.EntitySelector(selector.EntitySelectorConfig(domain="sensor"))
+    if _has(data, CONF_ELEC_PRODUCT):
+        # maandpiek van de lopende maand voor het capaciteitstarief (bv. HomeWizard «Peak demand current month»)
+        suggested = current.get(CONF_ELEC_PEAK_METER)
+        key = vol.Optional(CONF_ELEC_PEAK_METER, description={"suggested_value": suggested} if suggested else None)
+        out[key] = selector.EntitySelector(selector.EntitySelectorConfig(domain="sensor", device_class="power"))
     if _has(data, CONF_GAS_PRODUCT):
         out[vol.Required(CONF_GAS_KWH_PER_M3, default=current.get(CONF_GAS_KWH_PER_M3, DEFAULT_GAS_KWH_PER_M3))] = (
             selector.NumberSelector(
                 selector.NumberSelectorConfig(min=1, max=20, step="any", mode=selector.NumberSelectorMode.BOX, unit_of_measurement="kWh/m³")
             )
         )
+    return out
+
+
+PLAN_NUMBERS = (
+    (CONF_ELEC_PLAN_FIXED_KWH, 0.0, "kWh/jaar"),
+    (CONF_ELEC_PLAN_FIXED_PRICE, 0.0, "EUR/kWh"),
+    (CONF_ELEC_PLAN_FACTOR, 1.0, None),
+    (CONF_ELEC_PLAN_ADDER, 0.0, "EUR/kWh"),
+    (CONF_ELEC_PLAN_FEE, 0.0, "EUR/jaar"),
+)
+
+
+def plan_fields(data: dict[str, Any], current: dict[str, Any]) -> dict[Any, Any]:
+    """Eigen tariefplan elektriciteit (product dat niet in CREG Scan staat), excl. btw."""
+    if not _has(data, CONF_ELEC_PRODUCT):
+        return {}
+    out: dict[Any, Any] = {}
+    start = current.get(CONF_ELEC_PLAN_FROM)
+    out[vol.Optional(CONF_ELEC_PLAN_FROM, description={"suggested_value": start} if start else None)] = selector.DateSelector()
+    for key, default, unit in PLAN_NUMBERS:
+        out[vol.Optional(key, default=current.get(key, default))] = selector.NumberSelector(
+            selector.NumberSelectorConfig(
+                min=0, step="any", mode=selector.NumberSelectorMode.BOX, **({"unit_of_measurement": unit} if unit else {})
+            )
+        )
+    sensor = current.get(CONF_ELEC_INDEX_SENSOR)
+    out[vol.Optional(CONF_ELEC_INDEX_SENSOR, description={"suggested_value": sensor} if sensor else None)] = (
+        selector.EntitySelector(selector.EntitySelectorConfig(domain="sensor"))
+    )
     return out
 
 
@@ -315,11 +357,13 @@ class EnergieprijzenOptionsFlow(config_entries.OptionsFlow):
         current = {**entry.data, **entry.options}
         fields: tuple[str, ...] = ()
         if _has(entry.data, CONF_ELEC_PRODUCT):
-            fields += (CONF_ELEC_KWH,) + ELEC_TAX_FIELDS
+            fields += (CONF_ELEC_KWH, CONF_ELEC_PEAK) + ELEC_TAX_FIELDS
         if _has(entry.data, CONF_GAS_PRODUCT):
             fields += (CONF_GAS_KWH,) + GAS_TAX_FIELDS
         schema = number_schema(fields, current)
-        extra: dict[Any, Any] = {**contract_fields(entry.data, current), **meter_fields(entry.data, current)}
+        extra: dict[Any, Any] = {
+            **contract_fields(entry.data, current), **meter_fields(entry.data, current), **plan_fields(entry.data, current)
+        }
         return self.async_show_form(
             step_id="init", data_schema=schema.extend(extra) if extra else schema
         )

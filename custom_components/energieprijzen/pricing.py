@@ -167,6 +167,132 @@ def advance_for_month(month: date, advance: float, before: float = 0.0, since: d
     return before if month < date(since.year, since.month, 1) else advance
 
 
+@dataclass(frozen=True)
+class Plan:
+    """Eigen tariefplan: `fixed_kwh` kWh per kalenderjaar aan `fixed_price`, de rest aan
+    `factor` × index + `adder`. Bedragen excl. btw, in EUR/kWh; `fee` in EUR/jaar."""
+
+    start: date
+    fixed_kwh: float
+    fixed_price: float
+    factor: float
+    adder: float
+    fee: float
+
+    def variable_price(self, index: float) -> float:
+        return self.factor * index + self.adder
+
+    def energy_rate(self, index: float, annual_kwh: float) -> float:
+        """Gemiddelde energieprijs over het jaarverbruik: het vaste deel (pro rata per dag
+        over het jaar, met voordeelzekerheid op jaarbasis) plus de rest variabel."""
+        if annual_kwh <= 0:
+            raise ValueError("Jaarverbruik moet groter zijn dan 0")
+        fixed = min(self.fixed_kwh, annual_kwh)
+        return (fixed * self.fixed_price + (annual_kwh - fixed) * self.variable_price(index)) / annual_kwh
+
+    def active(self, on: date) -> bool:
+        return on >= self.start
+
+
+def weighted_month_index(
+    prices: Mapping[str, float], kwh: Mapping[str, float]
+) -> dict[str, float]:
+    """Index per maand uit uurwaarden: `prices` en `kwh` per uur ("YYYY-MM-DD HH" in
+    Brusselse tijd). Gewogen naar het verbruik van dat uur; zonder verbruik in een maand
+    het gewone gemiddelde van de uurprijzen."""
+    acc: dict[str, list[float]] = {}
+    for hour, price in prices.items():
+        month = hour[:7]
+        a = acc.setdefault(month, [0.0, 0.0, 0.0, 0])  # som prijs×kWh, som kWh, som prijs, aantal
+        used = max(kwh.get(hour, 0.0), 0.0)
+        a[0] += price * used
+        a[1] += used
+        a[2] += price
+        a[3] += 1
+    return {m: round(a[0] / a[1] if a[1] > 0 else a[2] / a[3], 6) for m, a in acc.items() if a[3]}
+
+
+MIN_PEAK_KW = 2.5  # minimaal aangerekende maandpiek (capaciteitstarief Vlaanderen)
+
+
+def month_peaks(
+    months: list[date], measured: Mapping[str, float], fill_kw: float, today: date
+) -> dict[str, float]:
+    """Maandpiek (kW) per maand ("YYYY-MM") voor `months` en de 11 maanden ervoor.
+
+    Per maand: de gemeten piek; voor de lopende maand de hoogste van de piek tot nu en de
+    verwachte piek; voor een maand zonder meting de piek van dezelfde maand een jaar eerder
+    (alleen voor maanden die nog moeten komen), anders `fill_kw` (de gemiddelde maandpiek
+    van je afrekening).
+    """
+    cur = date(today.year, today.month, 1)
+    out: dict[str, float] = {}
+    first = _add_months(months[0], -11)
+    m = first
+    while m <= months[-1]:
+        key = _month_key(m)
+        year_ago = measured.get(_month_key(_add_months(m, -12)))
+        expected = year_ago if year_ago is not None else fill_kw
+        own = measured.get(key)
+        if m < cur:
+            out[key] = own if own is not None else fill_kw
+        elif m == cur:
+            out[key] = max(own or 0.0, expected)
+        else:
+            out[key] = expected
+        m = _add_months(m, 1)
+    return out
+
+
+def rolling_average_peak(peaks: Mapping[str, float], month: date) -> float:
+    """Gemiddelde maandpiek voor `month`: gemiddelde van de 12 maandpieken t.e.m. die maand,
+    elk minstens 2,5 kW (regels Vlaamse Nutsregulator). Ontbrekende maanden tellen niet mee."""
+    values = [
+        max(peaks[k], MIN_PEAK_KW)
+        for i in range(-11, 1)
+        if (k := _month_key(_add_months(month, i))) in peaks
+    ]
+    return sum(values) / len(values) if values else MIN_PEAK_KW
+
+
+@dataclass(frozen=True)
+class CapacityMonth:
+    month: str  # "YYYY-MM"
+    peak_kw: float  # maandpiek (gemeten of verwacht)
+    average_kw: float  # gemiddelde maandpiek waarop de maand aangerekend wordt
+    cost: float  # capaciteitstarief + databeheer van die maand, incl. btw
+
+
+def capacity_costs(
+    months: list[date],
+    peaks: Mapping[str, float],
+    tariff_for_year,
+    vat_percent: float,
+) -> list[CapacityMonth]:
+    """Vaste netkosten elektriciteit per maand: (databeheer + capaciteitstarief × gemiddelde
+    maandpiek) ÷ 12, met de tarieven van het jaar van die maand. `tariff_for_year(jaar)` geeft
+    (EUR/kW/jaar, databeheer EUR/jaar) excl. btw."""
+    vat = 1 + vat_percent / 100
+    out = []
+    for m in months:
+        cap, data_fee = tariff_for_year(m.year)
+        avg = rolling_average_peak(peaks, m)
+        out.append(
+            CapacityMonth(
+                _month_key(m), round(peaks.get(_month_key(m), MIN_PEAK_KW), 3), round(avg, 3),
+                round((data_fee + cap * avg) / 12 * vat, 2),
+            )
+        )
+    return out
+
+
+def contract_months(today: date, start: date | None) -> list[date]:
+    """De 12 maanden (eerste dag) van het lopende contractjaar."""
+    begin = contract_year_start(today, start)
+    first = date(begin.year, begin.month, 1)
+    return [_add_months(first, i) for i in range(12)]
+
+
 def settle(
     today: date,
     start: date | None,
@@ -178,6 +304,7 @@ def settle(
     kwh_history: Mapping[str, float] | None = None,
     advance_before: float = 0.0,
     advance_since: date | None = None,
+    fixed_by_month: Mapping[str, float] | None = None,
 ) -> Settlement:
     """Schat de jaarafrekening.
 
@@ -194,9 +321,12 @@ def settle(
     Vaste kosten lopen gelijkmatig over 12 maanden. Voorschotten: één per maand, vanaf de
     maand van de ingangsdatum, dus de huidige maand telt al mee. Is het voorschot gewijzigd,
     dan geldt `advance_before` tot de maand van `advance_since` en `advance` vanaf dan.
+    `fixed_by_month` geeft per maand de vaste kosten (incl. btw) als die niet gelijk verdeeld
+    zijn, bv. het capaciteitstarief per maandpiek; andere maanden krijgen het gemiddelde.
     """
     prices = prices or {}
     kwh_history = kwh_history or {}
+    fixed_by_month = fixed_by_month or {}
     begin = contract_year_start(today, start)
     first = date(begin.year, begin.month, 1)
     cur = date(today.year, today.month, 1)
@@ -217,6 +347,7 @@ def settle(
     measured = from_history = 0
     for m in months:
         key = _month_key(m)
+        fixed = fixed_by_month.get(key, fixed_month)
         own = monthly.get(key)
         hist = kwh_history.get(key)
         if m == cur:
@@ -231,11 +362,11 @@ def settle(
             else:
                 part = expected_kwh(m) * price(key)
             to_date_part = part
-        projected += part + fixed_month
+        projected += part + fixed
         if m < cur:
-            to_date += to_date_part + fixed_month
+            to_date += to_date_part + fixed
         elif m == cur:
-            to_date += to_date_part + fixed_month * (1 - current_month_fraction_left)
+            to_date += to_date_part + fixed * (1 - current_month_fraction_left)
     def adv(m: date) -> float:
         return advance_for_month(m, advance, advance_before, advance_since)
 

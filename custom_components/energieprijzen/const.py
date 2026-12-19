@@ -27,6 +27,18 @@ CONF_ELEC_START = "elektriciteit_ingangsdatum"  # alleen voor vaste contracten
 CONF_GAS_START = "gas_ingangsdatum"
 CONF_ELEC_METER = "elektriciteit_meter"  # optioneel: totaalteller in kWh (bv. HomeWizard P1)
 CONF_GAS_METER = "gas_meter"  # optioneel: totaalteller in m3 of kWh
+# optioneel: maandpiek van de lopende maand (W of kW, bv. HomeWizard P1 «Peak demand current month»)
+CONF_ELEC_PEAK_METER = "elektriciteit_piek_meter"
+# Eigen tariefplan elektriciteit (product dat niet in CREG Scan staat), vanaf een datum:
+# eerste N kWh per kalenderjaar aan een vaste prijs, de rest aan factor × index + opslag.
+# Alle bedragen excl. btw; de index (EUR/kWh) komt uit een spotprijssensor (bv. Nord Pool).
+CONF_ELEC_PLAN_FROM = "elektriciteit_plan_vanaf"
+CONF_ELEC_PLAN_FIXED_KWH = "elektriciteit_plan_vast_kwh"
+CONF_ELEC_PLAN_FIXED_PRICE = "elektriciteit_plan_vaste_prijs"
+CONF_ELEC_PLAN_FACTOR = "elektriciteit_plan_factor"
+CONF_ELEC_PLAN_ADDER = "elektriciteit_plan_opslag"
+CONF_ELEC_PLAN_FEE = "elektriciteit_plan_vergoeding"
+CONF_ELEC_INDEX_SENSOR = "elektriciteit_index_sensor"
 CONF_GAS_KWH_PER_M3 = "gas_kwh_per_m3"
 CONF_ELEC_ADVANCE = "elektriciteit_voorschot"  # EUR/maand incl. btw
 CONF_GAS_ADVANCE = "gas_voorschot"

@@ -82,6 +82,24 @@ def _marginal_rate(tiers: list[dict], annual_kwh: float) -> float:
     return total / annual_kwh
 
 
+def capacity_tariff(postcode: str, year: int) -> tuple[float, float] | None:
+    """(capaciteitstarief EUR/kW/jaar, databeheer EUR/jaar) excl. btw voor elektriciteit in `year`.
+
+    Gebruikt de nettarieven van dat jaar (of het laatste jaar ervoor). None als de netbeheerder
+    van de postcode niet gekend is.
+    """
+    ops = operators_for(postcode)
+    dnb = ops.get("elektriciteit") if ops else None
+    if not dnb:
+        return None
+    tariffs = _load("network_tariffs.json")
+    t_year = _year_at_or_before(tariffs, year)
+    if t_year is None or dnb not in tariffs[t_year]:
+        return None
+    net = tariffs[t_year][dnb]["elektriciteit"]
+    return float(net["capaciteit_eur_kw_jaar"]), float(net["databeheer_eur_jaar"])
+
+
 # Transportkosten gas (Fluxys), voor alle netbeheerders gelijk: 0,1654 c/kWh incl. 6 % btw
 # op de tariefkaart van Energie.be (geldig vanaf 1 mei 2026) = 0,156 c/kWh excl. btw.
 GAS_TRANSPORT_EUR_KWH = 0.00156

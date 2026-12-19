@@ -207,7 +207,7 @@ async def test_maandkost_uit_gasmeter(hass):
     attrs = hass.states.get(cost_id).attributes
     assert "vaste_kosten_per_maand" in attrs and attrs["voorschot_per_maand"] == 120.0
     assert attrs["ingangsdatum"] == "2026-05-12"
-    assert attrs["verschil_met_voorschot_tot_nu"] == pytest.approx(120.0 - attrs["kost_tot_nu_incl_vaste_kosten"], abs=0.01)
+    assert attrs["verschil_met_voorschot_tot_nu"] == pytest.approx(120.0 - attrs["kost_tot_nu_incl_vaste_kosten"], abs=0.015)  # twee afgeronde bedragen
 
 
 async def test_jaarafrekening_gebruikt_historiek(hass):
@@ -288,3 +288,136 @@ async def test_historiek_wordt_opnieuw_geprobeerd_zodra_de_teller_er_is(hass):
         assert hass.states.get(settle_id).attributes["seizoenspatroon"] is True
     # het huidige voorschot staat ook als eigen sensor op de apparaatpagina
     assert float(hass.states.get(ids["vlaanderen_resid_gas_voorschot"]).state) == 120.0
+
+
+async def test_capaciteitstarief_volgt_de_maandpiek(hass):
+    """Met een piekteller rekent de jaarafrekening het capaciteitstarief per maand."""
+
+    async def no_history(self):
+        return {}
+
+    hass.states.async_set("sensor.p1_import", "1000.0", {"unit_of_measurement": "kWh"})
+    hass.states.async_set("sensor.p1_peak", "4000", {"unit_of_measurement": "W", "device_class": "power"})
+    with patch("custom_components.energieprijzen.config_flow.CregScanClient", FakeClient), patch(
+        "custom_components.energieprijzen.coordinator.CregScanClient", FakeClient
+    ), patch("custom_components.energieprijzen.config_flow.dt_util.now") as now, patch(
+        "custom_components.energieprijzen.sensor.YearSettlementSensor._fetch_kwh_history", no_history
+    ):
+        now.return_value = __import__("datetime").datetime(2026, 12, 6)
+        r = await _start(hass)
+        r = await hass.config_entries.flow.async_configure(
+            r["flow_id"], {"region": "vlaanderen", "segment": "resid", "postcode": "8500"}
+        )
+        r = await hass.config_entries.flow.async_configure(
+            r["flow_id"], {"elektriciteit_product": "ECOPOWER|GROENE BURGERSTROOM (onbep. duur, variabel)"}
+        )
+        r = await hass.config_entries.flow.async_configure(r["flow_id"], {"gas_product": "geen"})
+        assert "elektriciteit_piek_meter" in {str(k) for k in r["data_schema"].schema}
+        r = await hass.config_entries.flow.async_configure(
+            r["flow_id"],
+            {"elektriciteit_kwh_per_jaar": 3500, "elektriciteit_maandpiek_kw": 5,
+             "elektriciteit_ingangsdatum": "2025-12-01", "elektriciteit_voorschot": 100.0,
+             "elektriciteit_meter": "sensor.p1_import", "elektriciteit_piek_meter": "sensor.p1_peak"},
+        )
+        defaults = {str(k): k.default() for k in r["data_schema"].schema}
+        r = await hass.config_entries.flow.async_configure(r["flow_id"], defaults)
+        await hass.async_block_till_done()
+
+    reg = er.async_get(hass)
+    ids = {e.unique_id: e.entity_id for e in reg.entities.values() if e.platform == DOMAIN}
+    sid = ids["vlaanderen_resid_electricity_jaarafrekening"]
+    # de flow liep met een vaste datum; opnieuw berekenen op de echte datum van de test
+    hass.states.async_set("sensor.p1_import", "1000.0", {"unit_of_measurement": "kWh", "herberekenen": 1})
+    await hass.async_block_till_done()
+    st = hass.states.get(sid)
+    assert st.attributes["piekbron"] == "sensor.p1_peak"
+    assert list(st.attributes["gemeten_maandpieken_kw"].values()) == [4.0]
+    # lopende maand: max(4 kW gemeten, 5 kW verwacht) = 5 kW, de andere maanden ook 5 kW
+    assert st.attributes["gemiddelde_maandpiek_kw"] == pytest.approx(5.0)
+    before_year = st.attributes["vaste_netkosten_contractjaar"]
+    before_cost = st.attributes["verwachte_jaarkost"]
+
+    # een hoge piek deze maand: het gemiddelde en de verwachte kost stijgen
+    hass.states.async_set("sensor.p1_peak", "11000", {"unit_of_measurement": "W", "device_class": "power"})
+    await hass.async_block_till_done()
+    st = hass.states.get(sid)
+    assert st.attributes["maandpiek_deze_maand_kw"] == 11.0
+    assert st.attributes["gemiddelde_maandpiek_kw"] == pytest.approx((11 * 5 + 11) / 12)
+    assert st.attributes["vaste_netkosten_contractjaar"] > before_year
+    assert st.attributes["verwachte_jaarkost"] > before_cost
+    # een lagere waarde (bv. na een herstart van de meter) verlaagt de maandpiek niet
+    hass.states.async_set("sensor.p1_peak", "3000", {"unit_of_measurement": "W", "device_class": "power"})
+    await hass.async_block_till_done()
+    assert hass.states.get(sid).attributes["maandpiek_deze_maand_kw"] == 11.0
+
+
+async def test_eigen_tariefplan_met_index(hass):
+    """Een tariefplan vanaf een datum vervangt het CREG Scan-product; de index komt uit de spotprijs."""
+    from custom_components.energieprijzen.index import MonthIndex
+
+    async def no_history(self):
+        return {}
+
+    async def fake_refresh(self):
+        self.months = {"2026-12": 0.20}
+        return True
+
+    hass.states.async_set("sensor.p1_import", "1000.0", {"unit_of_measurement": "kWh"})
+    hass.states.async_set("sensor.spot", "0.10", {"unit_of_measurement": "EUR/kWh"})
+    with patch("custom_components.energieprijzen.config_flow.CregScanClient", FakeClient), patch(
+        "custom_components.energieprijzen.coordinator.CregScanClient", FakeClient
+    ), patch("custom_components.energieprijzen.config_flow.dt_util.now") as now, patch(
+        "custom_components.energieprijzen.sensor.YearSettlementSensor._fetch_kwh_history", no_history
+    ), patch.object(MonthIndex, "async_refresh", fake_refresh):
+        now.return_value = __import__("datetime").datetime(2026, 12, 6)
+        r = await _start(hass)
+        r = await hass.config_entries.flow.async_configure(
+            r["flow_id"], {"region": "vlaanderen", "segment": "resid", "postcode": "8500"}
+        )
+        r = await hass.config_entries.flow.async_configure(
+            r["flow_id"], {"elektriciteit_product": "ECOPOWER|GROENE BURGERSTROOM (onbep. duur, variabel)"}
+        )
+        r = await hass.config_entries.flow.async_configure(r["flow_id"], {"gas_product": "geen"})
+        r = await hass.config_entries.flow.async_configure(
+            r["flow_id"],
+            {"elektriciteit_kwh_per_jaar": 13000, "elektriciteit_maandpiek_kw": 5,
+             "elektriciteit_ingangsdatum": "2025-12-01", "elektriciteit_voorschot": 400.0,
+             "elektriciteit_meter": "sensor.p1_import"},
+        )
+        defaults = {str(k): k.default() for k in r["data_schema"].schema}
+        r = await hass.config_entries.flow.async_configure(r["flow_id"], defaults)
+        entry = hass.config_entries.async_entries(DOMAIN)[0]
+        await hass.async_block_till_done()
+
+        reg = er.async_get(hass)
+        ids = {e.unique_id: e.entity_id for e in reg.entities.values() if e.platform == DOMAIN}
+        prijs_id = ids["vlaanderen_resid_electricity_prijs"]
+        settle_id = ids["vlaanderen_resid_electricity_jaarafrekening"]
+        creg_price = float(hass.states.get(prijs_id).state)
+        creg_year = hass.states.get(settle_id).attributes["verwachte_jaarkost"]
+
+        # tariefplan in de opties, met ingangsdatum in het verleden: de prijs volgt nu het plan
+        r = await hass.config_entries.options.async_init(entry.entry_id)
+        assert "elektriciteit_plan_vanaf" in {str(k) for k in r["data_schema"].schema}
+        current = {str(k): k.default() for k in r["data_schema"].schema if callable(getattr(k, "default", None))}
+        current.update({
+            "elektriciteit_plan_vanaf": "2026-01-01", "elektriciteit_plan_vast_kwh": 1800,
+            "elektriciteit_plan_vaste_prijs": 0.12, "elektriciteit_plan_factor": 1.12,
+            "elektriciteit_plan_opslag": 0.02, "elektriciteit_plan_vergoeding": 47.17,
+            "elektriciteit_index_sensor": "sensor.spot", "elektriciteit_meter": "sensor.p1_import",
+            "elektriciteit_ingangsdatum": "2025-12-01", "elektriciteit_voorschot": 400.0,
+        })
+        current = {k: v for k, v in current.items() if v is not None}
+        r = await hass.config_entries.options.async_configure(r["flow_id"], current)
+        await hass.async_block_till_done()
+
+    st = hass.states.get(prijs_id)
+    plan = st.attributes["tariefplan"]
+    assert plan["actief"] is True and plan["index_deze_maand"] == 0.20
+    assert plan["variabele_prijs_excl_btw"] == pytest.approx(0.244)
+    rate = (1800 * 0.12 + 11200 * 0.244) / 13000
+    net, levies = defaults["elektriciteit_net_variabel"], defaults["elektriciteit_heffingen"]
+    assert float(st.state) == pytest.approx((rate + net + levies) * 1.06, abs=1e-4)
+    assert float(st.state) != pytest.approx(creg_price, abs=1e-4)
+    assert st.attributes["leverancier"] == "EIGEN TARIEFPLAN"
+    assert hass.states.get(settle_id).attributes["verwachte_jaarkost"] != creg_year
