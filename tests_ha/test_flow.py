@@ -331,6 +331,10 @@ async def test_capaciteitstarief_volgt_de_maandpiek(hass):
     await hass.async_block_till_done()
     st = hass.states.get(sid)
     assert st.attributes["piekbron"] == "sensor.p1_peak"
+    datum = hass.states.get(ids["vlaanderen_resid_electricity_afrekening_datum"])
+    # de sensor schreef zijn toestand nog tijdens de flow (vaste datum 6/12/2026)
+    assert datum.state == "2026-12-16" and datum.attributes["periode_einde"] == "2026-11-30"
+    assert datum.attributes["dagen_na_einde_periode"] == 16
     assert list(st.attributes["gemeten_maandpieken_kw"].values()) == [4.0]
     # lopende maand: max(4 kW gemeten, 5 kW verwacht) = 5 kW, de andere maanden ook 5 kW
     assert st.attributes["gemiddelde_maandpiek_kw"] == pytest.approx(5.0)

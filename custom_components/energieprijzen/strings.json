@@ -56,7 +56,9 @@
           "elektriciteit_voorschot_vanaf": "Electricity: new advance applies from (date)",
           "gas_voorschot_vorig": "Gas: previous monthly advance (applies before the date below, 0 = no change)",
           "gas_voorschot_vanaf": "Gas: new advance applies from (date)",
-          "elektriciteit_piek_meter": "Electricity: peak demand of the current month (optional, e.g. HomeWizard Peak demand current month); computes the capacity tariff per month"
+          "elektriciteit_piek_meter": "Electricity: peak demand of the current month (optional, e.g. HomeWizard Peak demand current month); computes the capacity tariff per month",
+          "elektriciteit_afrekening_dagen": "Electricity: annual settlement this many days after the end of the contract year",
+          "gas_afrekening_dagen": "Gas: annual settlement this many days after the end of the contract year"
         }
       }
     },
@@ -105,7 +107,9 @@
           "elektriciteit_plan_factor": "Tariff plan: factor on the index (e.g. 1.12 × Belpex)",
           "elektriciteit_plan_opslag": "Tariff plan: adder per kWh (excl. VAT, e.g. 0.02 = 20 EUR/MWh)",
           "elektriciteit_plan_vergoeding": "Tariff plan: fixed fee per year (excl. VAT)",
-          "elektriciteit_index_sensor": "Tariff plan: spot price sensor for the index (EUR/kWh, e.g. Nord Pool Current price)"
+          "elektriciteit_index_sensor": "Tariff plan: spot price sensor for the index (EUR/kWh, e.g. Nord Pool Current price)",
+          "elektriciteit_afrekening_dagen": "Electricity: annual settlement this many days after the end of the contract year",
+          "gas_afrekening_dagen": "Gas: annual settlement this many days after the end of the contract year"
         }
       }
     }
@@ -141,6 +145,9 @@
       },
       "voorschot": {
         "name": "Monthly advance"
+      },
+      "afrekening_datum": {
+        "name": "Next annual settlement"
       }
     }
   }

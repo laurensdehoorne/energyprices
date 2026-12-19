@@ -47,6 +47,11 @@ CONF_ELEC_ADVANCE_PREV = "elektriciteit_voorschot_vorig"
 CONF_ELEC_ADVANCE_FROM = "elektriciteit_voorschot_vanaf"
 CONF_GAS_ADVANCE_PREV = "gas_voorschot_vorig"
 CONF_GAS_ADVANCE_FROM = "gas_voorschot_vanaf"
+# dagen tussen het einde van het contractjaar en de jaarafrekening (factuurdatum)
+CONF_ELEC_SETTLE_DAYS = "elektriciteit_afrekening_dagen"
+CONF_GAS_SETTLE_DAYS = "gas_afrekening_dagen"
+DEFAULT_SETTLE_DAYS = 16  # afrekening EnergyVision: periode tot 30/11, factuur 16/12
+PAYMENT_DAYS = 15  # betaaltermijn van een factuur
 CONF_ELEC_NET_VAR = "elektriciteit_net_variabel"
 CONF_ELEC_LEVIES = "elektriciteit_heffingen"
 CONF_ELEC_NET_FIXED = "elektriciteit_net_vast"

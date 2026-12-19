@@ -56,7 +56,9 @@
           "elektriciteit_voorschot_vanaf": "Elektriciteit: nieuw voorschot geldt vanaf (datum)",
           "gas_voorschot_vorig": "Gas: vorig voorschot per maand (geldt vóór de datum hieronder, 0 = geen wijziging)",
           "gas_voorschot_vanaf": "Gas: nieuw voorschot geldt vanaf (datum)",
-          "elektriciteit_piek_meter": "Elektriciteit: maandpiek van de lopende maand (optioneel, bv. HomeWizard Peak demand current month); rekent het capaciteitstarief per maand"
+          "elektriciteit_piek_meter": "Elektriciteit: maandpiek van de lopende maand (optioneel, bv. HomeWizard Peak demand current month); rekent het capaciteitstarief per maand",
+          "elektriciteit_afrekening_dagen": "Elektriciteit: jaarafrekening zoveel dagen na het einde van het contractjaar",
+          "gas_afrekening_dagen": "Gas: jaarafrekening zoveel dagen na het einde van het contractjaar"
         }
       }
     },
@@ -105,7 +107,9 @@
           "elektriciteit_plan_factor": "Tariefplan: factor op de index (bv. 1,12 × Belpex)",
           "elektriciteit_plan_opslag": "Tariefplan: opslag per kWh (excl. btw, bv. 0,02 = 20 EUR/MWh)",
           "elektriciteit_plan_vergoeding": "Tariefplan: vaste vergoeding per jaar (excl. btw)",
-          "elektriciteit_index_sensor": "Tariefplan: spotprijssensor voor de index (EUR/kWh, bv. Nord Pool Current price)"
+          "elektriciteit_index_sensor": "Tariefplan: spotprijssensor voor de index (EUR/kWh, bv. Nord Pool Current price)",
+          "elektriciteit_afrekening_dagen": "Elektriciteit: jaarafrekening zoveel dagen na het einde van het contractjaar",
+          "gas_afrekening_dagen": "Gas: jaarafrekening zoveel dagen na het einde van het contractjaar"
         }
       }
     }
@@ -141,6 +145,9 @@
       },
       "voorschot": {
         "name": "Voorschot per maand"
+      },
+      "afrekening_datum": {
+        "name": "Volgende jaarafrekening"
       }
     }
   }

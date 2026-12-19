@@ -7,7 +7,12 @@ from datetime import datetime, timedelta
 from dataclasses import dataclass
 from typing import Any
 
-from homeassistant.components.sensor import SensorEntity, SensorEntityDescription, SensorStateClass
+from homeassistant.components.sensor import (
+    SensorDeviceClass,
+    SensorEntity,
+    SensorEntityDescription,
+    SensorStateClass,
+)
 from homeassistant.core import Event, EventStateChangedData, HomeAssistant, callback
 from homeassistant.helpers.event import async_track_state_change_event, async_track_time_change, async_track_time_interval
 from homeassistant.helpers.restore_state import ExtraStoredData, RestoredExtraData, RestoreEntity
@@ -38,8 +43,12 @@ from .const import (
     CONF_GAS_ADVANCE_PREV,
     CONF_GAS_KWH_PER_M3,
     CONF_GAS_METER,
+    CONF_GAS_SETTLE_DAYS,
     CONF_GAS_START,
     CONF_POSTCODE,
+    CONF_ELEC_SETTLE_DAYS,
+    DEFAULT_SETTLE_DAYS,
+    PAYMENT_DAYS,
     DEFAULT_GAS_KWH_PER_M3,
     DOMAIN,
     SOURCE_URL,
@@ -61,6 +70,7 @@ from .pricing import (
     contract_months,
     contract_year_start,
     month_peaks,
+    next_settlement,
     plausible_months,
     settings_for,
     settle,
@@ -121,6 +131,13 @@ ADVANCE = PriceDescription(
     suggested_display_precision=2,
 )
 
+SETTLEMENT_DATE = PriceDescription(
+    key="afrekening_datum",
+    translation_key="afrekening_datum",
+    value="monthly_cost",  # niet gebruikt: de toestand komt uit de ingangsdatum
+    device_class=SensorDeviceClass.DATE,
+)
+
 ICONS = {"electricity": "mdi:flash", "gas": "mdi:fire"}
 
 
@@ -152,6 +169,9 @@ async def async_setup_entry(
     for energy, advance_key in (("electricity", CONF_ELEC_ADVANCE), ("gas", CONF_GAS_ADVANCE)):
         if energy in coordinator.products and float(conf.get(advance_key) or 0) > 0:
             entities.append(AdvanceSensor(coordinator, entry, energy, ADVANCE))
+    for energy, start_key in (("electricity", CONF_ELEC_START), ("gas", CONF_GAS_START)):
+        if energy in coordinator.products and conf.get(start_key):
+            entities.append(SettlementDateSensor(coordinator, entry, energy, SETTLEMENT_DATE))
     async_add_entities(entities)
 
 
@@ -190,6 +210,14 @@ class EnergieprijzenSensor(CoordinatorEntity[EnergieprijzenCoordinator], SensorE
             return date.fromisoformat(raw) if raw else None
         except ValueError:
             return None
+
+    def _settle_days(self) -> int:
+        conf = {**self._entry.data, **self._entry.options}
+        key = CONF_ELEC_SETTLE_DAYS if self._energy == "electricity" else CONF_GAS_SETTLE_DAYS
+        try:
+            return int(float(conf.get(key, DEFAULT_SETTLE_DAYS)))
+        except (TypeError, ValueError):
+            return DEFAULT_SETTLE_DAYS
 
     def _advance_plan(self) -> tuple[float, float, date | None]:
         """(voorschot, vorig voorschot, datum vanaf wanneer het voorschot geldt)."""
@@ -398,6 +426,49 @@ class AdvanceSensor(EnergieprijzenSensor):
                 attrs["vorig_voorschot"] = before
                 attrs["huidig_voorschot_sinds"] = since.isoformat()
         return attrs
+
+
+class SettlementDateSensor(EnergieprijzenSensor):
+    """Verwachte datum van de volgende jaarafrekening: einde contractjaar + ingestelde dagen."""
+
+    async def async_added_to_hass(self) -> None:
+        await super().async_added_to_hass()
+        self.async_on_remove(
+            async_track_time_change(self.hass, self._midnight, hour=0, minute=0, second=10)
+        )
+
+    @callback
+    def _midnight(self, _now) -> None:
+        self.async_write_ha_state()
+
+    def _next(self) -> tuple[date, date, date] | None:
+        if self._start() is None:
+            return None
+        return next_settlement(dt_util.now(BRUSSELS).date(), self._start(), self._settle_days())
+
+    @property
+    def available(self) -> bool:
+        return self._start() is not None
+
+    @property
+    def native_value(self) -> date | None:
+        nxt = self._next()
+        return nxt[2] if nxt else None
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any] | None:
+        nxt = self._next()
+        if nxt is None:
+            return None
+        begin, end, invoice = nxt
+        today = dt_util.now(BRUSSELS).date()
+        return {
+            "periode_start": begin.isoformat(),
+            "periode_einde": end.isoformat(),
+            "dagen_tot_afrekening": (invoice - today).days,
+            "betaling_verwacht": date.fromordinal(invoice.toordinal() + PAYMENT_DAYS).isoformat(),
+            "dagen_na_einde_periode": self._settle_days(),
+        }
 
 
 class MonthlyConsumptionCostSensor(EnergieprijzenSensor, RestoreEntity):
@@ -834,6 +905,9 @@ class YearSettlementSensor(MonthlyConsumptionCostSensor):
                 if self._advance_plan()[2] and self._advance_plan()[1] > 0
                 else {}
             ),
+            "afrekening_verwacht": next_settlement(
+                dt_util.now(BRUSSELS).date(), self._start(), self._settle_days()
+            )[2].isoformat(),
             "voorschotten_betaald_tot_nu": st.advances_paid,
             "voorschotten_contractjaar": st.advances_year,
             "kost_tot_nu_incl_vaste_kosten": st.cost_to_date,

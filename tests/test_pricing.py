@@ -237,3 +237,20 @@ def test_maandindex_gewogen_naar_verbruik():
     idx = weighted_month_index(prices, kwh)
     assert idx["2026-12"] == pytest.approx((0.05 * 3 + 0.25) / 4)
     assert idx["2026-11"] == pytest.approx(0.10)  # geen verbruik: gewoon gemiddelde
+
+
+def test_volgende_jaarafrekening():
+    from datetime import date
+
+    from ep.pricing import next_settlement
+
+    start = date(2025, 12, 1)
+    # vlak na het einde van het contractjaar: de afrekening van het vorige jaar komt nog
+    assert next_settlement(date(2026, 12, 10), start, 16) == (date(2025, 12, 1), date(2026, 11, 30), date(2026, 12, 16))
+    assert next_settlement(date(2026, 12, 16), start, 16)[2] == date(2026, 12, 16)
+    # daarna: die van het lopende contractjaar
+    assert next_settlement(date(2026, 12, 19), start, 16) == (date(2026, 12, 1), date(2027, 11, 30), date(2027, 12, 16))
+    # eerste contractjaar: geen vorige afrekening
+    assert next_settlement(date(2025, 12, 5), start, 16)[1] == date(2026, 11, 30)
+    # zonder ingangsdatum: kalenderjaar
+    assert next_settlement(date(2026, 6, 1), None, 20)[1:] == (date(2026, 12, 31), date(2027, 1, 20))

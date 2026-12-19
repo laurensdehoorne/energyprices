@@ -29,6 +29,9 @@ from .const import (
     CONF_ELEC_PLAN_FIXED_KWH,
     CONF_ELEC_PLAN_FIXED_PRICE,
     CONF_ELEC_PLAN_FROM,
+    CONF_ELEC_SETTLE_DAYS,
+    CONF_GAS_SETTLE_DAYS,
+    DEFAULT_SETTLE_DAYS,
     CONF_ELEC_LEVIES,
     CONF_ELEC_NET_FIXED,
     CONF_ELEC_NET_VAR,
@@ -155,9 +158,9 @@ def contract_fields(
 ) -> dict[Any, Any]:
     """Ingangsdatum (verplicht voor een vast contract) en maandelijks voorschot incl. btw."""
     out: dict[Any, Any] = {}
-    for product_key, start_key, advance_key, prev_key, from_key in (
-        (CONF_ELEC_PRODUCT, CONF_ELEC_START, CONF_ELEC_ADVANCE, CONF_ELEC_ADVANCE_PREV, CONF_ELEC_ADVANCE_FROM),
-        (CONF_GAS_PRODUCT, CONF_GAS_START, CONF_GAS_ADVANCE, CONF_GAS_ADVANCE_PREV, CONF_GAS_ADVANCE_FROM),
+    for product_key, start_key, advance_key, prev_key, from_key, days_key in (
+        (CONF_ELEC_PRODUCT, CONF_ELEC_START, CONF_ELEC_ADVANCE, CONF_ELEC_ADVANCE_PREV, CONF_ELEC_ADVANCE_FROM, CONF_ELEC_SETTLE_DAYS),
+        (CONF_GAS_PRODUCT, CONF_GAS_START, CONF_GAS_ADVANCE, CONF_GAS_ADVANCE_PREV, CONF_GAS_ADVANCE_FROM, CONF_GAS_SETTLE_DAYS),
     ):
         if not _has(data, product_key):
             continue
@@ -177,6 +180,10 @@ def contract_fields(
         )
         from_value = current.get(from_key)
         out[vol.Optional(from_key, description={"suggested_value": from_value} if from_value else None)] = selector.DateSelector()
+        # jaarafrekening: zoveel dagen na het einde van het contractjaar
+        out[vol.Optional(days_key, default=current.get(days_key, DEFAULT_SETTLE_DAYS))] = selector.NumberSelector(
+            selector.NumberSelectorConfig(min=0, max=120, step=1, mode=selector.NumberSelectorMode.BOX, unit_of_measurement="dagen")
+        )
     return out
 
 

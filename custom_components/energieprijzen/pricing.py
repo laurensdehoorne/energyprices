@@ -131,6 +131,20 @@ def contract_year_start(today: date, start: date | None) -> date:
         year -= 1
 
 
+def next_settlement(today: date, start: date | None, days: int) -> tuple[date, date, date]:
+    """(begin, einde) van de periode die de volgende jaarafrekening afrekent, en de verwachte
+    factuurdatum: `days` dagen na het einde. Zolang de afrekening van het vorige contractjaar
+    nog niet verwacht is, is dat die van het vorige jaar."""
+    begin = contract_year_start(today, start)
+    prev_end = date.fromordinal(begin.toordinal() - 1)
+    if start is not None and begin > start and today <= date.fromordinal(prev_end.toordinal() + days):
+        prev_begin = contract_year_start(prev_end, start)
+        return prev_begin, prev_end, date.fromordinal(prev_end.toordinal() + days)
+    first = date(begin.year, begin.month, 1)
+    end = date.fromordinal(_add_months(first, 12).toordinal() - 1)
+    return begin, end, date.fromordinal(end.toordinal() + days)
+
+
 def _add_months(d: date, n: int) -> date:
     m = d.month - 1 + n
     return date(d.year + m // 12, m % 12 + 1, 1)
