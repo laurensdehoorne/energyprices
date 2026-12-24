@@ -169,6 +169,54 @@ async def test_vast_gascontract_met_ingangsdatum(hass):
         assert prijs.attributes["ingangsdatum"] == "2026-05-12"
 
 
+async def test_tariefkaart_bepaalt_de_prijs_ingangsdatum_het_contractjaar(hass):
+    """Getekend in maart, levering vanaf mei: prijs van maart, contractjaar vanaf mei."""
+    hass.states.async_set("sensor.p1_gas", "100.0", {"unit_of_measurement": "m³"})
+    with patch("custom_components.energieprijzen.config_flow.CregScanClient", FixedGasClient), patch(
+        "custom_components.energieprijzen.coordinator.CregScanClient", FixedGasClient
+    ), patch("custom_components.energieprijzen.config_flow.dt_util.now") as now:
+        now.return_value = __import__("datetime").datetime(2026, 12, 6)
+        r = await _start(hass)
+        r = await hass.config_entries.flow.async_configure(
+            r["flow_id"], {"region": "vlaanderen", "segment": "resid", "postcode": "8500"}
+        )
+        r = await hass.config_entries.flow.async_configure(r["flow_id"], {"elektriciteit_product": "geen"})
+        r = await hass.config_entries.flow.async_configure(r["flow_id"], {"gas_product": GAS_KEY})
+        r = await hass.config_entries.flow.async_configure(
+            r["flow_id"],
+            {"gas_kwh_per_jaar": 17000, "gas_ingangsdatum": "2026-05-01", "gas_meter": "sensor.p1_gas",
+             "gas_kwh_per_m3": 11.41, "gas_voorschot": 93.0},
+        )
+        defaults = {str(k): k.default() for k in r["data_schema"].schema}
+        r = await hass.config_entries.flow.async_configure(r["flow_id"], defaults)
+        await hass.async_block_till_done()
+        entry = r["result"]
+
+        reg = er.async_get(hass)
+        ids = {e.unique_id: e.entity_id for e in reg.entities.values() if e.platform == DOMAIN}
+        prijs_id = ids["vlaanderen_resid_gas_prijs"]
+        # zonder tariefkaart: ongewijzigd, de prijs van de ingangsmaand mei
+        assert hass.states.get(prijs_id).attributes["energieprijs_excl_btw"] == pytest.approx(0.05812, abs=1e-5)
+        settle_id = ids["vlaanderen_resid_gas_jaarafrekening"]
+        period = hass.states.get(settle_id).attributes["contractjaar_start"]
+
+        # achteraf ingevuld via de opties
+        r = await hass.config_entries.options.async_init(entry.entry_id)
+        assert "gas_tariefkaart" in {str(k) for k in r["data_schema"].schema}
+        options = {**entry.data, "gas_tariefkaart": "2026-03-01"}
+        options = {str(k): options[str(k)] for k in r["data_schema"].schema if str(k) in options}
+        r = await hass.config_entries.options.async_configure(r["flow_id"], options)
+        assert r["type"] == FlowResultType.CREATE_ENTRY
+        await hass.async_block_till_done()
+
+        prijs = hass.states.get(prijs_id)
+        # prijs van maart 2026: (769 - 33,02) / 17000 = 0,04329 EUR/kWh
+        assert prijs.attributes["energieprijs_excl_btw"] == pytest.approx(0.04329, abs=1e-5)
+        assert prijs.attributes["maand"] == "2026-03-01"
+        assert prijs.attributes["ingangsdatum"] == "2026-05-01"
+        assert hass.states.get(settle_id).attributes["contractjaar_start"] == period
+
+
 async def test_maandkost_uit_gasmeter(hass):
     hass.states.async_set("sensor.p1_gas", "100.0", {"unit_of_measurement": "m³"})
     with patch("custom_components.energieprijzen.config_flow.CregScanClient", FixedGasClient), patch(

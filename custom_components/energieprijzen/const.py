@@ -25,6 +25,10 @@ CONF_ELEC_PEAK = "elektriciteit_maandpiek_kw"
 CONF_GAS_KWH = "gas_kwh_per_jaar"
 CONF_ELEC_START = "elektriciteit_ingangsdatum"  # alleen voor vaste contracten
 CONF_GAS_START = "gas_ingangsdatum"
+# optioneel, vast contract: maand van de tariefkaart waarop je tekende, als die verschilt
+# van de maand waarin de levering begon (leeg = ingangsdatum)
+CONF_ELEC_CARD = "elektriciteit_tariefkaart"
+CONF_GAS_CARD = "gas_tariefkaart"
 CONF_ELEC_METER = "elektriciteit_meter"  # optioneel: totaalteller in kWh (bv. HomeWizard P1)
 CONF_GAS_METER = "gas_meter"  # optioneel: totaalteller in m3 of kWh
 # optioneel: maandpiek van de lopende maand (W of kW, bv. HomeWizard P1 «Peak demand current month»)
