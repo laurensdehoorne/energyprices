@@ -35,6 +35,8 @@ Die staan niet in CREG Scan. Bij het instellen vraag je naar je **postcode** en 
 
 Zolang je de voorgestelde bedragen niet nakijkt, is de prijs een inschatting.
 
+**Laat je een AI-assistent dit instellen?** Verwijs hem naar [AGENTS.md](AGENTS.md): welke gegevens hij nodig heeft, waar ze op je factuur staan, de valkuilen en hoe hij het resultaat controleert.
+
 ### Gegevens vernieuwen (elk jaar)
 ```bash
 uv run --with openpyxl python scripts/build_network_data.py <map met xlsx> <dnb.json>
@@ -54,7 +56,7 @@ Per energiesoort krijg je twee sensoren:
 Attributen (o.a.): `leverancier`, `product`, `maand`, `energieprijs_excl_btw`, `verandering_t_o_v_vorige_maand_pct`, `markt_goedkoopste_energieprijs`, `markt_mediaan_energieprijs` en `geschiedenis` (per maand: energieprijs, prijs per kWh, maandkost met je huidige instellingen).
 
 ## Beperkingen
-- Je volgt **één contract per energiesoort** per gewest/profiel. Vaste contracten staan niet in de lijst (die hebben geen maandelijks verloop).
+- Je volgt **één contract per energiesoort** per gewest/profiel.
 - De maandkost gaat uit van een gelijkmatig verbruik (jaarverbruik ÷ 12).
 - De historiek in `geschiedenis` is herberekend met je *huidige* netkosten en btw.
 
