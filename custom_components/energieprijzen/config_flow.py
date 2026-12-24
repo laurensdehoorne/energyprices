@@ -20,6 +20,7 @@ from .const import (
     CONF_ELEC_ADVANCE,
     CONF_ELEC_ADVANCE_FROM,
     CONF_ELEC_ADVANCE_PREV,
+    CONF_ELEC_CARD,
     CONF_ELEC_INDEX_SENSOR,
     CONF_ELEC_KWH,
     CONF_ELEC_METER,
@@ -43,6 +44,7 @@ from .const import (
     CONF_GAS_ADVANCE,
     CONF_GAS_ADVANCE_FROM,
     CONF_GAS_ADVANCE_PREV,
+    CONF_GAS_CARD,
     CONF_GAS_KWH,
     CONF_GAS_KWH_PER_M3,
     CONF_GAS_METER,
@@ -156,11 +158,11 @@ def plan_fields(data: dict[str, Any], current: dict[str, Any]) -> dict[Any, Any]
 def contract_fields(
     data: dict[str, Any], current: dict[str, Any], fixed: set[str] | None = None
 ) -> dict[Any, Any]:
-    """Ingangsdatum (verplicht voor een vast contract) en maandelijks voorschot incl. btw."""
+    """Ingangsdatum (verplicht voor een vast contract), tariefkaart en maandelijks voorschot incl. btw."""
     out: dict[Any, Any] = {}
-    for product_key, start_key, advance_key, prev_key, from_key, days_key in (
-        (CONF_ELEC_PRODUCT, CONF_ELEC_START, CONF_ELEC_ADVANCE, CONF_ELEC_ADVANCE_PREV, CONF_ELEC_ADVANCE_FROM, CONF_ELEC_SETTLE_DAYS),
-        (CONF_GAS_PRODUCT, CONF_GAS_START, CONF_GAS_ADVANCE, CONF_GAS_ADVANCE_PREV, CONF_GAS_ADVANCE_FROM, CONF_GAS_SETTLE_DAYS),
+    for product_key, start_key, card_key, advance_key, prev_key, from_key, days_key in (
+        (CONF_ELEC_PRODUCT, CONF_ELEC_START, CONF_ELEC_CARD, CONF_ELEC_ADVANCE, CONF_ELEC_ADVANCE_PREV, CONF_ELEC_ADVANCE_FROM, CONF_ELEC_SETTLE_DAYS),
+        (CONF_GAS_PRODUCT, CONF_GAS_START, CONF_GAS_CARD, CONF_GAS_ADVANCE, CONF_GAS_ADVANCE_PREV, CONF_GAS_ADVANCE_FROM, CONF_GAS_SETTLE_DAYS),
     ):
         if not _has(data, product_key):
             continue
@@ -171,6 +173,10 @@ def contract_fields(
         else:
             key = vol.Optional(start_key, description={"suggested_value": start} if start else None)
         out[key] = selector.DateSelector()
+        if is_fixed:
+            # getekend op een tariefkaart van een andere maand dan de start van de levering
+            card = current.get(card_key)
+            out[vol.Optional(card_key, description={"suggested_value": card} if card else None)] = selector.DateSelector()
         out[vol.Optional(advance_key, default=current.get(advance_key, 0))] = selector.NumberSelector(
             selector.NumberSelectorConfig(min=0, step="any", mode=selector.NumberSelectorMode.BOX, unit_of_measurement="EUR/maand")
         )

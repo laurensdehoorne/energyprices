@@ -37,6 +37,7 @@ from .const import (
     CONF_ELEC_PLAN_FIXED_KWH,
     CONF_ELEC_PLAN_FIXED_PRICE,
     CONF_ELEC_PLAN_FROM,
+    CONF_ELEC_CARD,
     CONF_ELEC_START,
     CONF_GAS_ADVANCE,
     CONF_GAS_ADVANCE_FROM,
@@ -44,6 +45,7 @@ from .const import (
     CONF_GAS_KWH_PER_M3,
     CONF_GAS_METER,
     CONF_GAS_SETTLE_DAYS,
+    CONF_GAS_CARD,
     CONF_GAS_START,
     CONF_POSTCODE,
     CONF_ELEC_SETTLE_DAYS,
@@ -211,6 +213,16 @@ class EnergieprijzenSensor(CoordinatorEntity[EnergieprijzenCoordinator], SensorE
         except ValueError:
             return None
 
+    def _price_date(self) -> date | None:
+        """Datum die de prijs van een vast contract bepaalt: de tariefkaart, anders de ingangsdatum.
+        Het contractjaar en de afrekening volgen altijd de ingangsdatum."""
+        conf = {**self._entry.data, **self._entry.options}
+        raw = conf.get(CONF_ELEC_CARD if self._energy == "electricity" else CONF_GAS_CARD)
+        try:
+            return date.fromisoformat(raw) if raw else self._start()
+        except ValueError:
+            return self._start()
+
     def _settle_days(self) -> int:
         conf = {**self._entry.data, **self._entry.options}
         key = CONF_ELEC_SETTLE_DAYS if self._energy == "electricity" else CONF_GAS_SETTLE_DAYS
@@ -268,15 +280,15 @@ class EnergieprijzenSensor(CoordinatorEntity[EnergieprijzenCoordinator], SensorE
         )
 
     def _offer(self, ed: EnergyData) -> Offer | None:
-        """Eigen tariefplan vanaf zijn ingangsdatum; vast contract: de prijs van de ingangsmaand;
-        anders de laatste maand."""
+        """Eigen tariefplan vanaf zijn ingangsdatum; vast contract: de prijs van de maand van de
+        tariefkaart (standaard de ingangsmaand); anders de laatste maand."""
         plan = self._plan()
         if plan is not None and plan.active(dt_util.now(BRUSSELS).date()):
             return self._plan_offer(plan, self.coordinator.index.current(), self.coordinator.data.current_month)
         if not ed.series:
             return None
-        if ed.series[-1].type == "VAST" and (start := self._start()):
-            return pick_offer(ed.series, start)
+        if ed.series[-1].type == "VAST" and (signed := self._price_date()):
+            return pick_offer(ed.series, signed)
         return ed.series[-1]
 
     def _energy_data(self) -> EnergyData | None:
